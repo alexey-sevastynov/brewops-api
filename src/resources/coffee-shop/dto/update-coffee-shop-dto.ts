@@ -20,6 +20,14 @@ export class UpdateCoffeeShopDto {
 
     @IsOptional()
     @IsString()
+    workStartDate?: string;
+
+    @IsOptional()
+    @IsString()
+    workEndDate?: string;
+
+    @IsOptional()
+    @IsString()
     telegramChatId?: string;
 
     @IsOptional()

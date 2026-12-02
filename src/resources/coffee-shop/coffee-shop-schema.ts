@@ -21,6 +21,12 @@ export class CoffeeShop {
     address?: string;
 
     @Prop()
+    workStartDate?: Date;
+
+    @Prop()
+    workEndDate?: Date;
+
+    @Prop()
     telegramChatId?: string;
 
     @Prop()

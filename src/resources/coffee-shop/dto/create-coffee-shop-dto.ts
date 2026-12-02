@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString, Length } from "class-validator";
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, Length } from "class-validator";
 
 export class CreateCoffeeShopDto {
     @IsNotEmpty()
@@ -13,6 +13,18 @@ export class CreateCoffeeShopDto {
     @IsOptional()
     @IsString()
     address?: string;
+
+    @IsOptional()
+    @IsBoolean()
+    isActive?: boolean;
+
+    @IsOptional()
+    @IsString()
+    workStartDate?: string;
+
+    @IsOptional()
+    @IsString()
+    workEndDate?: string;
 
     @IsOptional()
     @IsString()

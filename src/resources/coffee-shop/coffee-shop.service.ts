@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
+import { startOfDay } from "date-fns";
 import mongoose, { Model } from "mongoose";
 import { getWorkspacePlanLimits } from "../../common/config/workspace-plan.config";
 import { encrypt } from "../../common/utils/crypto";
@@ -9,16 +10,39 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspaceMemberService } from "../workspace-member/workspace-member.service";
 import { CoffeeShopAccessService } from "../coffee-shop-access/coffee-shop-access.service";
 import { workspaceRoleKeys } from "../workspace-member/enums/workspace-role-key";
+import { Employee, type EmployeeDocument } from "./employee/employee-schema";
+import { DailyReport, type DailyReportDocument } from "./daily-report/daily-report-schema";
 import { CoffeeShop } from "./coffee-shop-schema";
+import {
+    calculateWorkingDaysCount,
+    type CoffeeShopStats,
+    parseOptionalDateInput,
+    resolveCoffeeShopIsActive,
+} from "./coffee-shop-stats";
 import { CreateCoffeeShopDto } from "./dto/create-coffee-shop-dto";
 import { UpdateCoffeeShopDto } from "./dto/update-coffee-shop-dto";
 import { coffeeShopErrorMessages } from "./coffee-shop-constants";
+
+interface EmployeeCountAggregation {
+    _id: mongoose.Types.ObjectId;
+    count: number;
+}
+
+interface ReportStatsAggregation {
+    _id: mongoose.Types.ObjectId;
+    reportsCount: number;
+    lastReportDate: Date | null;
+}
 
 @Injectable()
 export class CoffeeShopService {
     constructor(
         @InjectModel(CoffeeShop.name)
         private readonly coffeeShopModel: Model<CoffeeShop>,
+        @InjectModel(Employee.name)
+        private readonly employeeModel: Model<EmployeeDocument>,
+        @InjectModel(DailyReport.name)
+        private readonly dailyReportModel: Model<DailyReportDocument>,
         private readonly workspaceService: WorkspaceService,
         private readonly workspaceMemberService: WorkspaceMemberService,
         private readonly coffeeShopAccessService: CoffeeShopAccessService,
@@ -57,12 +81,13 @@ export class CoffeeShopService {
             return [];
         }
 
-        const shops = await this.coffeeShopModel.find({ $or: orConditions, isActive: true }).lean().exec();
+        const shops = await this.coffeeShopModel.find({ $or: orConditions }).lean().exec();
 
         const uniqueWorkspaceIds = [...new Set(shops.map((s) => String(s.workspaceId)))];
-        const [workspaces, owners] = await Promise.all([
+        const [workspaces, owners, statsByShopId] = await Promise.all([
             this.workspaceService.findByIds(uniqueWorkspaceIds),
             this.workspaceMemberService.findOwnersByWorkspaceIds(uniqueWorkspaceIds),
+            this.buildCoffeeShopStatsMap(shops),
         ]);
 
         return shops.map((shop) => {
@@ -95,8 +120,18 @@ export class CoffeeShopService {
                 }
             }
 
+            const isActive = resolveCoffeeShopIsActive(shop.isActive, shop.workEndDate);
+            const stats = statsByShopId.get(String(shop._id)) ?? {
+                activeEmployeesCount: 0,
+                workingDaysCount: calculateWorkingDaysCount(shop.workStartDate, shop.workEndDate),
+                reportsCount: 0,
+                lastReportDate: null,
+            };
+
             return {
                 ...shop,
+                isActive,
+                stats,
                 workspace: {
                     _id: String(shop.workspaceId),
                     name: ws?.name || "Робочий простір",
@@ -163,9 +198,18 @@ export class CoffeeShopService {
             throw new ForbiddenException(coffeeShopErrorMessages.telegramPlanRestricted);
         }
 
+        const parsedStartDate = parseOptionalDateInput(dto.workStartDate);
+        const parsedEndDate = parseOptionalDateInput(dto.workEndDate);
+
         const data = {
             ...dto,
             workspaceId,
+            workStartDate: parsedStartDate instanceof Date ? parsedStartDate : undefined,
+            workEndDate: parsedEndDate instanceof Date ? parsedEndDate : undefined,
+            isActive: resolveCoffeeShopIsActive(
+                dto.isActive ?? true,
+                parsedEndDate instanceof Date ? parsedEndDate : undefined,
+            ),
             kavappPassword: dto.kavappPassword ? encrypt(dto.kavappPassword) : undefined,
         };
 
@@ -194,12 +238,9 @@ export class CoffeeShopService {
             throw new ForbiddenException(coffeeShopErrorMessages.telegramPlanRestricted);
         }
 
-        const updateData = {
-            ...dto,
-            kavappPassword: dto.kavappPassword ? encrypt(dto.kavappPassword) : undefined,
-        };
+        const updateQuery = this.buildCoffeeShopUpdateQuery(dto);
 
-        const updated = await this.coffeeShopModel.findOneAndUpdate({ _id: id, workspaceId }, updateData, {
+        const updated = await this.coffeeShopModel.findOneAndUpdate({ _id: id, workspaceId }, updateQuery, {
             new: true,
         });
 
@@ -225,5 +266,113 @@ export class CoffeeShopService {
 
     countByWorkspace(workspaceId: string) {
         return this.coffeeShopModel.countDocuments({ workspaceId, isActive: true });
+    }
+
+    private buildCoffeeShopUpdateQuery(dto: UpdateCoffeeShopDto) {
+        const { workStartDate, workEndDate, ...restDto } = dto;
+        const parsedStartDate = parseOptionalDateInput(workStartDate);
+        const parsedEndDate = parseOptionalDateInput(workEndDate);
+
+        const setFields: Record<string, unknown> = {
+            ...restDto,
+            kavappPassword: dto.kavappPassword ? encrypt(dto.kavappPassword) : undefined,
+        };
+        const unsetFields: Record<string, ""> = {};
+
+        if (parsedStartDate === null) {
+            unsetFields.workStartDate = "";
+        } else if (parsedStartDate instanceof Date) {
+            setFields.workStartDate = parsedStartDate;
+        }
+
+        if (parsedEndDate === null) {
+            unsetFields.workEndDate = "";
+        } else if (parsedEndDate instanceof Date) {
+            setFields.workEndDate = parsedEndDate;
+            if (!resolveCoffeeShopIsActive(true, parsedEndDate)) {
+                setFields.isActive = false;
+            }
+        }
+
+        const updateQuery: { $set: Record<string, unknown>; $unset?: Record<string, ""> } = {
+            $set: setFields,
+        };
+
+        if (Object.keys(unsetFields).length > 0) {
+            updateQuery.$unset = unsetFields;
+        }
+
+        return updateQuery;
+    }
+
+    private async buildCoffeeShopStatsMap(
+        shops: Array<{ _id: mongoose.Types.ObjectId; workStartDate?: Date; workEndDate?: Date }>,
+    ): Promise<Map<string, CoffeeShopStats>> {
+        const statsMap = new Map<string, CoffeeShopStats>();
+
+        if (!shops.length) {
+            return statsMap;
+        }
+
+        const shopIds = shops.map((shop) => shop._id);
+        const startOfToday = startOfDay(new Date());
+
+        const [employeeCounts, reportStats] = await Promise.all([
+            this.employeeModel
+                .aggregate<EmployeeCountAggregation>([
+                    {
+                        $match: {
+                            coffeeShopId: { $in: shopIds },
+                            isActive: true,
+                            $or: [{ employmentEndDate: null }, { employmentEndDate: { $gt: startOfToday } }],
+                        },
+                    },
+                    {
+                        $group: {
+                            _id: "$coffeeShopId",
+                            count: { $sum: 1 },
+                        },
+                    },
+                ])
+                .exec(),
+            this.dailyReportModel
+                .aggregate<ReportStatsAggregation>([
+                    {
+                        $match: {
+                            coffeeShopId: { $in: shopIds },
+                        },
+                    },
+                    {
+                        $group: {
+                            _id: "$coffeeShopId",
+                            reportsCount: { $sum: 1 },
+                            lastReportDate: { $max: "$date" },
+                        },
+                    },
+                ])
+                .exec(),
+        ]);
+
+        const employeeCountByShopId = new Map(employeeCounts.map((item) => [String(item._id), item.count]));
+        const reportStatsByShopId = new Map(
+            reportStats.map((item) => [
+                String(item._id),
+                { reportsCount: item.reportsCount, lastReportDate: item.lastReportDate ?? null },
+            ]),
+        );
+
+        for (const shop of shops) {
+            const shopId = String(shop._id);
+            const reportInfo = reportStatsByShopId.get(shopId);
+
+            statsMap.set(shopId, {
+                activeEmployeesCount: employeeCountByShopId.get(shopId) ?? 0,
+                workingDaysCount: calculateWorkingDaysCount(shop.workStartDate, shop.workEndDate),
+                reportsCount: reportInfo?.reportsCount ?? 0,
+                lastReportDate: reportInfo?.lastReportDate ?? null,
+            });
+        }
+
+        return statsMap;
     }
 }
