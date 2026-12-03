@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
-import { startOfDay } from "date-fns";
+import { addDays, startOfDay } from "date-fns";
 import mongoose, { Model } from "mongoose";
 import { getWorkspacePlanLimits } from "../../common/config/workspace-plan.config";
 import { encrypt } from "../../common/utils/crypto";
@@ -315,7 +315,7 @@ export class CoffeeShopService {
         }
 
         const shopIds = shops.map((shop) => shop._id);
-        const startOfToday = startOfDay(new Date());
+        const startOfTomorrow = startOfDay(addDays(new Date(), 1));
 
         const [employeeCounts, reportStats] = await Promise.all([
             this.employeeModel
@@ -323,8 +323,10 @@ export class CoffeeShopService {
                     {
                         $match: {
                             coffeeShopId: { $in: shopIds },
-                            isActive: true,
-                            $or: [{ employmentEndDate: null }, { employmentEndDate: { $gt: startOfToday } }],
+                            $or: [
+                                { employmentEndDate: null },
+                                { employmentEndDate: { $gte: startOfTomorrow } },
+                            ],
                         },
                     },
                     {

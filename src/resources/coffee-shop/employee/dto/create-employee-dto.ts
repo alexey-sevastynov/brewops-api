@@ -14,7 +14,7 @@ export class CreateEmployeeDto {
 
     @IsOptional()
     @IsBoolean()
-    isActive?: number;
+    isActive?: boolean;
 
     @IsOptional()
     @IsString()
