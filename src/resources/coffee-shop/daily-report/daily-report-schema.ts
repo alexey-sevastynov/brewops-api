@@ -32,6 +32,9 @@ export class DailyReport {
     employeeBonus!: number;
 
     @Prop()
+    description?: string;
+
+    @Prop()
     employeeTotalSalary?: number;
 
     @Prop()

@@ -10,6 +10,7 @@ export const dailyReportProps: Record<keyof DailyReport, string> = {
     costOfGoods: nameOf<DailyReport>("costOfGoods"),
     productWriteOffs: nameOf<DailyReport>("productWriteOffs"),
     employeeBonus: nameOf<DailyReport>("employeeBonus"),
+    description: nameOf<DailyReport>("description"),
     employeeTotalSalary: nameOf<DailyReport>("employeeTotalSalary"),
     acquiringFee: nameOf<DailyReport>("acquiringFee"),
     totalRevenue: nameOf<DailyReport>("totalRevenue"),

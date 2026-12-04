@@ -69,8 +69,17 @@ export class DailyReportService {
             createDailyReportDto,
         );
 
+        const normalizedDescription = this.normalizeDescription(createDailyReportDto.description);
+        const reportData = { ...createDailyReportDto };
+
+        if (normalizedDescription !== undefined) {
+            reportData.description = normalizedDescription;
+        } else {
+            delete reportData.description;
+        }
+
         const dailyReport = await new this.dailyModel({
-            ...createDailyReportDto,
+            ...reportData,
             coffeeShopId,
             ...calculatedDailyReportFields,
             ...(kavappSales ? { kavappSales } : {}),
@@ -90,6 +99,10 @@ export class DailyReportService {
         }
 
         Object.assign(dailyModel, updateDailyReportDto);
+
+        if (updateDailyReportDto.description !== undefined) {
+            dailyModel.description = this.normalizeDescription(updateDailyReportDto.description) ?? "";
+        }
 
         const employee = await this.employeeModel.findOne({ _id: dailyModel.employee, coffeeShopId });
 
@@ -190,5 +203,15 @@ export class DailyReportService {
         acquiringFee: number,
     ) {
         return totalRevenue - costOfGoods - productWriteOffs - employeeTotalSalary - acquiringFee;
+    }
+
+    private normalizeDescription(description?: string): string | undefined {
+        if (description === undefined) {
+            return undefined;
+        }
+
+        const normalizedLineEndings = description.replace(/\r\n/g, "\n");
+
+        return normalizedLineEndings.trim().length > 0 ? normalizedLineEndings : undefined;
     }
 }
