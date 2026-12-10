@@ -23,6 +23,10 @@ import { ExchangeRateResult, ExchangeRateService } from "./services/exchange-rat
 import { OwnerWithdrawalSummary } from "./types/owner-withdrawal-summary";
 import { FacilityExpense, FacilityExpenseDocument } from "../facility-expense/facility-expense-schema";
 import { FacilityExpenseSummary } from "../facility-expense/facility-expense-summary";
+import {
+    calculateInventoryAuditApportioned,
+    calculateMonthlyExpenseApportioned,
+} from "./utils/profit-adjustments";
 
 @Injectable()
 export class StatisticsService {
@@ -240,11 +244,7 @@ export class StatisticsService {
         monthlyExpenses: ExpenseReport[],
     ): ExpenseBreakdownItem[] {
         return monthlyExpenses.map((expense) => {
-            const { amount, activeDays } = this.calculateMonthlyExpenseApportioned(
-                startOfDay,
-                endOfDay,
-                expense,
-            );
+            const { amount, activeDays } = calculateMonthlyExpenseApportioned(startOfDay, endOfDay, expense);
 
             return {
                 title: expense.title,
@@ -254,38 +254,6 @@ export class StatisticsService {
                 count: activeDays,
             };
         });
-    }
-
-    private calculateMonthlyExpenseApportioned(startOfDay: Date, endOfDay: Date, expense: ExpenseReport) {
-        const dayMs = 24 * 60 * 60 * 1000;
-        const startTs = startOfDay.getTime();
-        const endTs = endOfDay.getTime();
-        let amount = 0;
-        let activeDays = 0;
-
-        for (let ts = startTs; ts <= endTs; ts += dayMs) {
-            const d = new Date(ts);
-            const year = d.getFullYear();
-            const month = d.getMonth();
-            const daysInCurrentMonth = new Date(year, month + 1, 0).getDate();
-
-            const activeFrom = new Date(expense.validFrom as Date);
-            activeFrom.setHours(0, 0, 0, 0);
-
-            let activeTo: Date | null = null;
-            if (expense.validTo) {
-                activeTo = new Date(expense.validTo);
-                activeTo.setHours(23, 59, 59, 999);
-            }
-
-            const tsDate = d.getTime();
-            if (tsDate >= activeFrom.getTime() && (!activeTo || tsDate <= activeTo.getTime())) {
-                amount += expense.amount / daysInCurrentMonth;
-                activeDays += 1;
-            }
-        }
-
-        return { amount, activeDays };
     }
 
     private aggregateDailyReports(dailyReports: DailyReport[]) {
@@ -411,7 +379,7 @@ export class StatisticsService {
         let totalMonthlyExpensesAmount = 0;
 
         for (const expense of monthlyExpenses) {
-            const { amount } = this.calculateMonthlyExpenseApportioned(startOfDay, endOfDay, expense);
+            const { amount } = calculateMonthlyExpenseApportioned(startOfDay, endOfDay, expense);
             totalMonthlyExpensesAmount += amount;
         }
 
@@ -427,11 +395,7 @@ export class StatisticsService {
         let totalSurplusAmount = 0;
 
         for (const inventoryAudit of inventoryAudits) {
-            const apportionedAudit = this.calculateInventoryAuditApportioned(
-                startOfDay,
-                endOfDay,
-                inventoryAudit,
-            );
+            const apportionedAudit = calculateInventoryAuditApportioned(startOfDay, endOfDay, inventoryAudit);
 
             totalShortageAmount += apportionedAudit.shortageAmount;
             totalSurplusAmount += apportionedAudit.surplusAmount;
@@ -471,7 +435,7 @@ export class StatisticsService {
         const inventoryAuditBreakdownItems: InventoryAuditBreakdownItem[] = [];
 
         for (const audit of inventoryAudits) {
-            const apportionedAudit = this.calculateInventoryAuditApportioned(startOfDay, endOfDay, audit);
+            const apportionedAudit = calculateInventoryAuditApportioned(startOfDay, endOfDay, audit);
             const periodAmount =
                 type === inventoryAuditTypes.shortage
                     ? apportionedAudit.shortageAmount
@@ -488,30 +452,6 @@ export class StatisticsService {
         }
 
         return inventoryAuditBreakdownItems;
-    }
-
-    private calculateInventoryAuditApportioned(startOfDay: Date, endOfDay: Date, audit: InventoryAudit) {
-        const dayMs = 24 * 60 * 60 * 1000;
-        const activeFrom = new Date(audit.validFrom);
-        activeFrom.setHours(0, 0, 0, 0);
-
-        const activeTo = new Date(audit.validTo);
-        activeTo.setHours(23, 59, 59, 999);
-
-        const overlapStart = new Date(Math.max(startOfDay.getTime(), activeFrom.getTime()));
-        const overlapEnd = new Date(Math.min(endOfDay.getTime(), activeTo.getTime()));
-
-        if (overlapStart > overlapEnd) {
-            return { shortageAmount: 0, surplusAmount: 0, overlapDays: 0 };
-        }
-
-        const totalPeriodDays = Math.ceil((activeTo.getTime() - activeFrom.getTime() + 1) / dayMs);
-        const overlapDays = Math.ceil((overlapEnd.getTime() - overlapStart.getTime() + 1) / dayMs);
-
-        const shortageAmount = (audit.shortageAmount / totalPeriodDays) * overlapDays;
-        const surplusAmount = (audit.surplusAmount / totalPeriodDays) * overlapDays;
-
-        return { shortageAmount, surplusAmount, overlapDays };
     }
 
     private createOwnerWithdrawalSummary(

@@ -2,9 +2,12 @@ import { differenceInCalendarDays, min, startOfDay } from "date-fns";
 
 export interface CoffeeShopStats {
     activeEmployeesCount: number;
+    totalEmployeesCount: number;
     workingDaysCount: number;
     reportsCount: number;
     lastReportDate: Date | null;
+    totalNetProfit: number | null;
+    averageNetProfitPerShift: number | null;
 }
 
 export function calculateWorkingDaysCount(

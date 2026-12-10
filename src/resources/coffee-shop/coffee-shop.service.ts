@@ -4,7 +4,10 @@ import { addDays, startOfDay } from "date-fns";
 import mongoose, { Model } from "mongoose";
 import { getWorkspacePlanLimits } from "../../common/config/workspace-plan.config";
 import { encrypt } from "../../common/utils/crypto";
+import { getEndOfDay, getStartOfDay } from "../../common/lib/date";
+import { round } from "../../common/lib/math";
 import { errorMessages } from "../../common/constants/error-messages";
+import { resourceNames } from "../../common/constants/resource-names";
 import { coffeeShopDataCollectionsToClean } from "../../common/constants/coffee-shop-data-collections";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspaceMemberService } from "../workspace-member/workspace-member.service";
@@ -12,6 +15,13 @@ import { CoffeeShopAccessService } from "../coffee-shop-access/coffee-shop-acces
 import { workspaceRoleKeys } from "../workspace-member/enums/workspace-role-key";
 import { Employee, type EmployeeDocument } from "./employee/employee-schema";
 import { DailyReport, type DailyReportDocument } from "./daily-report/daily-report-schema";
+import { ExpenseReport, type ExpenseReportDocument } from "./expense-report/expense-report-schema";
+import { expenseReportTypes, type ExpenseReportType } from "./expense-report/enums/expense-report-type";
+import { InventoryAudit, type InventoryAuditDocument } from "./inventory-audit/inventory-audit-schema";
+import {
+    calculateInventoryAuditApportioned,
+    calculateMonthlyExpenseApportioned,
+} from "./statistics/utils/profit-adjustments";
 import { CoffeeShop } from "./coffee-shop-schema";
 import {
     calculateWorkingDaysCount,
@@ -25,13 +35,33 @@ import { coffeeShopErrorMessages } from "./coffee-shop-constants";
 
 interface EmployeeCountAggregation {
     _id: mongoose.Types.ObjectId;
-    count: number;
+    activeCount: number;
+    totalCount: number;
 }
 
 interface ReportStatsAggregation {
     _id: mongoose.Types.ObjectId;
     reportsCount: number;
+    firstReportDate: Date | null;
     lastReportDate: Date | null;
+    totalNetProfit: number;
+}
+
+interface ShopExpenseRecord {
+    coffeeShopId: mongoose.Types.ObjectId;
+    type: ExpenseReportType;
+    amount: number;
+    date?: Date;
+    validFrom?: Date;
+    validTo?: Date;
+}
+
+interface ShopInventoryAuditRecord {
+    coffeeShopId: mongoose.Types.ObjectId;
+    shortageAmount: number;
+    surplusAmount: number;
+    validFrom: Date;
+    validTo: Date;
 }
 
 @Injectable()
@@ -43,6 +73,10 @@ export class CoffeeShopService {
         private readonly employeeModel: Model<EmployeeDocument>,
         @InjectModel(DailyReport.name)
         private readonly dailyReportModel: Model<DailyReportDocument>,
+        @InjectModel(ExpenseReport.name)
+        private readonly expenseReportModel: Model<ExpenseReportDocument>,
+        @InjectModel(InventoryAudit.name)
+        private readonly inventoryAuditModel: Model<InventoryAuditDocument>,
         private readonly workspaceService: WorkspaceService,
         private readonly workspaceMemberService: WorkspaceMemberService,
         private readonly coffeeShopAccessService: CoffeeShopAccessService,
@@ -121,12 +155,23 @@ export class CoffeeShopService {
             }
 
             const isActive = resolveCoffeeShopIsActive(shop.isActive, shop.workEndDate);
-            const stats = statsByShopId.get(String(shop._id)) ?? {
+            const canViewStatistics = this.canReadStatistics(myRole, myPermissions);
+            const baseStats = statsByShopId.get(String(shop._id)) ?? {
                 activeEmployeesCount: 0,
+                totalEmployeesCount: 0,
                 workingDaysCount: calculateWorkingDaysCount(shop.workStartDate, shop.workEndDate),
                 reportsCount: 0,
                 lastReportDate: null,
+                totalNetProfit: 0,
+                averageNetProfitPerShift: 0,
             };
+            const stats: CoffeeShopStats = canViewStatistics
+                ? baseStats
+                : {
+                      ...baseStats,
+                      totalNetProfit: null,
+                      averageNetProfitPerShift: null,
+                  };
 
             return {
                 ...shop,
@@ -317,22 +362,32 @@ export class CoffeeShopService {
         const shopIds = shops.map((shop) => shop._id);
         const startOfTomorrow = startOfDay(addDays(new Date(), 1));
 
-        const [employeeCounts, reportStats] = await Promise.all([
+        const [employeeCounts, reportStats, expenseReports, inventoryAudits] = await Promise.all([
             this.employeeModel
                 .aggregate<EmployeeCountAggregation>([
                     {
                         $match: {
                             coffeeShopId: { $in: shopIds },
-                            $or: [
-                                { employmentEndDate: null },
-                                { employmentEndDate: { $gte: startOfTomorrow } },
-                            ],
                         },
                     },
                     {
                         $group: {
                             _id: "$coffeeShopId",
-                            count: { $sum: 1 },
+                            totalCount: { $sum: 1 },
+                            activeCount: {
+                                $sum: {
+                                    $cond: [
+                                        {
+                                            $or: [
+                                                { $eq: [{ $ifNull: ["$employmentEndDate", null] }, null] },
+                                                { $gte: ["$employmentEndDate", startOfTomorrow] },
+                                            ],
+                                        },
+                                        1,
+                                        0,
+                                    ],
+                                },
+                            },
                         },
                     },
                 ])
@@ -348,33 +403,143 @@ export class CoffeeShopService {
                         $group: {
                             _id: "$coffeeShopId",
                             reportsCount: { $sum: 1 },
+                            firstReportDate: { $min: "$date" },
                             lastReportDate: { $max: "$date" },
+                            totalNetProfit: { $sum: { $ifNull: ["$netProfit", 0] } },
                         },
                     },
                 ])
                 .exec(),
+            this.expenseReportModel
+                .find({ coffeeShopId: { $in: shopIds } })
+                .select("coffeeShopId type amount date validFrom validTo")
+                .lean<ShopExpenseRecord[]>()
+                .exec(),
+            this.inventoryAuditModel
+                .find({ coffeeShopId: { $in: shopIds } })
+                .select("coffeeShopId shortageAmount surplusAmount validFrom validTo")
+                .lean<ShopInventoryAuditRecord[]>()
+                .exec(),
         ]);
 
-        const employeeCountByShopId = new Map(employeeCounts.map((item) => [String(item._id), item.count]));
+        const employeeCountByShopId = new Map(
+            employeeCounts.map((item) => [
+                String(item._id),
+                { activeCount: item.activeCount, totalCount: item.totalCount },
+            ]),
+        );
         const reportStatsByShopId = new Map(
             reportStats.map((item) => [
                 String(item._id),
-                { reportsCount: item.reportsCount, lastReportDate: item.lastReportDate ?? null },
+                {
+                    reportsCount: item.reportsCount,
+                    firstReportDate: item.firstReportDate ?? null,
+                    lastReportDate: item.lastReportDate ?? null,
+                    grossNetProfit: item.totalNetProfit ?? 0,
+                },
             ]),
         );
+        const expensesByShopId = this.groupByCoffeeShopId(expenseReports);
+        const auditsByShopId = this.groupByCoffeeShopId(inventoryAudits);
 
         for (const shop of shops) {
             const shopId = String(shop._id);
+            const employeeInfo = employeeCountByShopId.get(shopId);
             const reportInfo = reportStatsByShopId.get(shopId);
+            const reportsCount = reportInfo?.reportsCount ?? 0;
+
+            const totalNetProfit = this.calculateAllTimeNetProfitAfterExpenses(
+                reportInfo,
+                expensesByShopId.get(shopId) ?? [],
+                auditsByShopId.get(shopId) ?? [],
+            );
 
             statsMap.set(shopId, {
-                activeEmployeesCount: employeeCountByShopId.get(shopId) ?? 0,
+                activeEmployeesCount: employeeInfo?.activeCount ?? 0,
+                totalEmployeesCount: employeeInfo?.totalCount ?? 0,
                 workingDaysCount: calculateWorkingDaysCount(shop.workStartDate, shop.workEndDate),
-                reportsCount: reportInfo?.reportsCount ?? 0,
+                reportsCount,
                 lastReportDate: reportInfo?.lastReportDate ?? null,
+                totalNetProfit,
+                averageNetProfitPerShift: reportsCount > 0 ? round(totalNetProfit / reportsCount) : 0,
             });
         }
 
         return statsMap;
+    }
+
+    private groupByCoffeeShopId<T extends { coffeeShopId: mongoose.Types.ObjectId }>(items: T[]) {
+        const grouped = new Map<string, T[]>();
+
+        for (const item of items) {
+            const shopId = String(item.coffeeShopId);
+            const existing = grouped.get(shopId);
+
+            if (existing) {
+                existing.push(item);
+            } else {
+                grouped.set(shopId, [item]);
+            }
+        }
+
+        return grouped;
+    }
+
+    private calculateAllTimeNetProfitAfterExpenses(
+        reportInfo:
+            | {
+                  reportsCount: number;
+                  firstReportDate: Date | null;
+                  lastReportDate: Date | null;
+                  grossNetProfit: number;
+              }
+            | undefined,
+        expenses: ShopExpenseRecord[],
+        audits: ShopInventoryAuditRecord[],
+    ) {
+        if (!reportInfo?.reportsCount || !reportInfo.firstReportDate || !reportInfo.lastReportDate) {
+            return 0;
+        }
+
+        const periodStart = getStartOfDay(reportInfo.firstReportDate);
+        const periodEnd = getEndOfDay(reportInfo.lastReportDate);
+
+        let totalExpensesAmount = 0;
+
+        for (const expense of expenses) {
+            if (expense.type === expenseReportTypes.daily) {
+                if (expense.date && expense.date >= periodStart && expense.date <= periodEnd) {
+                    totalExpensesAmount += expense.amount;
+                }
+            } else if (expense.type === expenseReportTypes.monthly) {
+                const { amount } = calculateMonthlyExpenseApportioned(periodStart, periodEnd, expense);
+                totalExpensesAmount += amount;
+            }
+        }
+
+        let inventoryAdjustmentAmount = 0;
+
+        for (const audit of audits) {
+            const { surplusAmount, shortageAmount } = calculateInventoryAuditApportioned(
+                periodStart,
+                periodEnd,
+                audit,
+            );
+            inventoryAdjustmentAmount += surplusAmount - shortageAmount;
+        }
+
+        return round(reportInfo.grossNetProfit - totalExpensesAmount + inventoryAdjustmentAmount);
+    }
+
+    private canReadStatistics(role: string, permissions: string[]) {
+        if (role === workspaceRoleKeys.owner || role === workspaceRoleKeys.admin) {
+            return true;
+        }
+
+        return (
+            permissions.includes("*:*") ||
+            permissions.includes(resourceNames.statistics) ||
+            permissions.some((permission) => permission.startsWith(`${resourceNames.statistics}:`))
+        );
     }
 }
