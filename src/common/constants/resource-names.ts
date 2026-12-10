@@ -10,3 +10,10 @@ export const resourceNames = {
 } as const;
 
 export type ResourceName = (typeof resourceNames)[keyof typeof resourceNames];
+
+export const mandatoryReadResources: readonly ResourceName[] = [
+    resourceNames.statistics,
+    resourceNames.employees,
+    resourceNames.dailyReports,
+    resourceNames.expenseReports,
+];

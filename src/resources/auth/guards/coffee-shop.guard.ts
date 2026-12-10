@@ -25,6 +25,7 @@ import { WorkspaceService } from "../../../resources/workspace/workspace.service
 import { type WorkspaceDocument } from "../../../resources/workspace/workspace-schema";
 import { getWorkspacePlanLimits } from "../../../common/config/workspace-plan.config";
 import { resourceNames } from "../../../common/constants/resource-names";
+import { hasResourcePermission } from "../../../common/utils/permissions";
 
 interface GuardRequest {
     user: AuthenticatedUser;
@@ -116,10 +117,7 @@ export class CoffeeShopGuard implements CanActivate {
         const { resource, action } = requiredPermission;
         const permissions = shopAccess.permissions || [];
 
-        const hasAccess =
-            permissions.includes(`${resource}:${action}`) ||
-            permissions.includes(resource) ||
-            permissions.includes("*:*");
+        const hasAccess = hasResourcePermission(permissions, resource, action);
 
         if (!hasAccess) {
             throw new ForbiddenException(errorMessages.insufficientPermissions);

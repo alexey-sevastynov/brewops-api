@@ -22,6 +22,7 @@ import { SignUpDto } from "./dto/sign-up-dto";
 import { SignInDto } from "./dto/sign-in-dto";
 import { verifyUserCredentials } from "./validators/auth-validators";
 import { AuthResponse } from "./types/auth-response";
+import { withMandatoryReadPermissions } from "../../common/utils/permissions";
 
 @Injectable()
 export class AuthService {
@@ -103,7 +104,7 @@ export class AuthService {
                                 memberId: member._id,
                                 coffeeShopId: item.coffeeShopId,
                                 role: item.role || workspaceRoleKeys.custom,
-                                permissions: item.permissions || [],
+                                permissions: withMandatoryReadPermissions(item.permissions || []),
                                 createdAt: new Date(),
                                 updatedAt: new Date(),
                             })),

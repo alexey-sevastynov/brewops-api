@@ -18,13 +18,13 @@ export interface CoffeeShopStatistics {
     productWriteOffs: number;
     acquiringFee: number;
     totalExpenses: number;
-    inventoryAuditTotals: InventoryAuditTotals;
-    expensesBreakdown: ExpensesBreakdown;
     netProfit: number;
     netProfitAfterExpenses: number;
     percentages: StatisticsPercentages;
     employees: EmployeeStats[];
-    ownerWithdrawals: OwnerWithdrawalSummary;
-    facilityExpense: FacilityExpenseSummary;
+    inventoryAuditTotals?: InventoryAuditTotals;
+    expensesBreakdown?: ExpensesBreakdown;
+    ownerWithdrawals?: OwnerWithdrawalSummary;
+    facilityExpense?: FacilityExpenseSummary;
     highlights?: StatisticsHighlights;
 }

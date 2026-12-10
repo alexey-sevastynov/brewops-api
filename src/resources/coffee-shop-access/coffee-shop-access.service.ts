@@ -6,6 +6,7 @@ import {
     CoffeeShopAccessDocument,
     coffeeShopAccessRoleKeys,
 } from "./coffee-shop-access.schema";
+import { withMandatoryReadPermissions } from "../../common/utils/permissions";
 
 export interface SetShopAccessItem {
     coffeeShopId: string;
@@ -51,7 +52,7 @@ export class CoffeeShopAccessService {
             memberId: memberObjectId,
             coffeeShopId: new mongoose.Types.ObjectId(item.coffeeShopId),
             role: item.role || coffeeShopAccessRoleKeys.custom,
-            permissions: item.permissions || [],
+            permissions: withMandatoryReadPermissions(item.permissions || []),
         }));
 
         return this.accessModel.insertMany(documents);

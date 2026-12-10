@@ -27,6 +27,21 @@ import {
     calculateInventoryAuditApportioned,
     calculateMonthlyExpenseApportioned,
 } from "./utils/profit-adjustments";
+import { resourceNames, type ResourceName } from "../../../common/constants/resource-names";
+import { permissionActions } from "../../../common/enums/permission-action";
+import { hasResourcePermission } from "../../../common/utils/permissions";
+
+export interface StatisticsAccessContext {
+    isOwnerOrAdmin: boolean;
+    permissions: string[];
+}
+
+interface VisibleStatisticsResources {
+    expenseReports: boolean;
+    inventoryAudits: boolean;
+    ownerWithdrawals: boolean;
+    facilityExpenses: boolean;
+}
 
 @Injectable()
 export class StatisticsService {
@@ -44,17 +59,30 @@ export class StatisticsService {
         private readonly exchangeRateService: ExchangeRateService,
     ) {}
 
-    async getStatistics(coffeeShopId: string, dateRange: GetStatisticsDto) {
+    async getStatistics(
+        coffeeShopId: string,
+        dateRange: GetStatisticsDto,
+        access: StatisticsAccessContext = { isOwnerOrAdmin: true, permissions: [] },
+    ) {
+        const visibleResources = this.resolveVisibleResources(access);
         const startOfDay = getStartOfDay(dateRange.from);
         const endOfDay = getEndOfDay(dateRange.to);
         const dailyReports = await this.getDailyReports(coffeeShopId, startOfDay, endOfDay);
         const dailyExpenses = await this.getDailyExpenses(coffeeShopId, startOfDay, endOfDay);
         const monthlyExpenses = await this.getMonthlyExpenses(coffeeShopId, startOfDay, endOfDay);
         const inventoryAudits = await this.getInventoryAudits(coffeeShopId, startOfDay, endOfDay);
-        const selectedPeriodWithdrawals = await this.getOwnerWithdrawals(coffeeShopId, startOfDay, endOfDay);
-        const allTimeWithdrawals = await this.getAllTimeOwnerWithdrawals(coffeeShopId);
-        const exchangeRateInfo = await this.exchangeRateService.getUsdToUahRate();
-        const facilityExpenseSummary = await this.getFacilityExpenseSummary(coffeeShopId, startOfDay);
+        const selectedPeriodWithdrawals = visibleResources.ownerWithdrawals
+            ? await this.getOwnerWithdrawals(coffeeShopId, startOfDay, endOfDay)
+            : [];
+        const allTimeWithdrawals = visibleResources.ownerWithdrawals
+            ? await this.getAllTimeOwnerWithdrawals(coffeeShopId)
+            : [];
+        const exchangeRateInfo = visibleResources.ownerWithdrawals
+            ? await this.exchangeRateService.getUsdToUahRate()
+            : undefined;
+        const facilityExpenseSummary = visibleResources.facilityExpenses
+            ? await this.getFacilityExpenseSummary(coffeeShopId, startOfDay)
+            : undefined;
 
         const coffeeShopStatistics = this.createCoffeeShopStatistics(
             startOfDay,
@@ -65,11 +93,29 @@ export class StatisticsService {
             inventoryAudits,
             selectedPeriodWithdrawals,
             allTimeWithdrawals,
+            visibleResources,
             exchangeRateInfo,
             facilityExpenseSummary,
         );
 
         return coffeeShopStatistics;
+    }
+
+    private resolveVisibleResources(access: StatisticsAccessContext): VisibleStatisticsResources {
+        const canRead = (resource: ResourceName) =>
+            hasResourcePermission(
+                access.permissions,
+                resource,
+                permissionActions.read,
+                access.isOwnerOrAdmin,
+            );
+
+        return {
+            expenseReports: canRead(resourceNames.expenseReports),
+            inventoryAudits: canRead(resourceNames.inventoryAudits),
+            ownerWithdrawals: canRead(resourceNames.ownerWithdrawals),
+            facilityExpenses: canRead(resourceNames.facilityExpenses),
+        };
     }
 
     private async getDailyReports(coffeeShopId: string, startOfDay: Date, endOfDay: Date) {
@@ -136,6 +182,7 @@ export class StatisticsService {
         cashRevenue: number,
         terminalRevenue: number,
         acquiringFee: number,
+        includeInventoryAudits: boolean,
     ) {
         const inventoryNetAdjustmentAmount = inventorySurplusAmount - inventoryShortageAmount;
 
@@ -143,9 +190,11 @@ export class StatisticsService {
             salaryPercent: percent(totalEmployeesSalary, totalRevenue),
             costPercent: percent(costOfGoods, totalRevenue),
             writeOffPercent: percent(productWriteOffs, totalRevenue),
-            inventoryShortagePercent: percent(inventoryShortageAmount, totalRevenue),
-            inventorySurplusPercent: percent(inventorySurplusAmount, totalRevenue),
-            inventoryNetAdjustmentPercent: percent(inventoryNetAdjustmentAmount, totalRevenue),
+            ...(includeInventoryAudits && {
+                inventoryShortagePercent: percent(inventoryShortageAmount, totalRevenue),
+                inventorySurplusPercent: percent(inventorySurplusAmount, totalRevenue),
+                inventoryNetAdjustmentPercent: percent(inventoryNetAdjustmentAmount, totalRevenue),
+            }),
             cashPercent: percent(cashRevenue, totalRevenue),
             terminalPercent: percent(terminalRevenue, totalRevenue),
             acquiringPercent: percent(acquiringFee, totalRevenue),
@@ -578,8 +627,9 @@ export class StatisticsService {
         inventoryAudits: InventoryAudit[],
         selectedPeriodWithdrawals: OwnerWithdrawal[],
         allTimeWithdrawals: OwnerWithdrawal[],
-        exchangeRateInfo: ExchangeRateResult,
-        facilityExpenseSummary: FacilityExpenseSummary,
+        visibleResources: VisibleStatisticsResources,
+        exchangeRateInfo?: ExchangeRateResult,
+        facilityExpenseSummary?: FacilityExpenseSummary,
     ) {
         const aggregatedDaily = this.aggregateDailyReports(dailyReports);
         let totalDailyExpensesAmount = 0;
@@ -621,15 +671,17 @@ export class StatisticsService {
             productWriteOffs: round(aggregatedDaily.productWriteOffs),
             acquiringFee: round(aggregatedDaily.acquiringFee),
             totalExpenses: round(totalExpensesAmount),
-            inventoryAuditTotals,
-            expensesBreakdown: this.createExpensesBreakdown(
-                startOfDay,
-                endOfDay,
-                dailyExpenses,
-                monthlyExpenses,
-                totalDailyExpensesAmount,
-                totalMonthlyExpensesAmount,
-            ),
+            ...(visibleResources.inventoryAudits && { inventoryAuditTotals }),
+            ...(visibleResources.expenseReports && {
+                expensesBreakdown: this.createExpensesBreakdown(
+                    startOfDay,
+                    endOfDay,
+                    dailyExpenses,
+                    monthlyExpenses,
+                    totalDailyExpensesAmount,
+                    totalMonthlyExpensesAmount,
+                ),
+            }),
             netProfit: round(aggregatedDaily.netProfit),
             netProfitAfterExpenses: round(
                 aggregatedDaily.netProfit -
@@ -646,14 +698,21 @@ export class StatisticsService {
                 aggregatedDaily.cashRevenue,
                 aggregatedDaily.terminalRevenue,
                 aggregatedDaily.acquiringFee,
+                visibleResources.inventoryAudits,
             ),
             employees: Object.values(aggregatedDaily.employeeStats),
-            ownerWithdrawals: this.createOwnerWithdrawalSummary(
-                selectedPeriodWithdrawals,
-                allTimeWithdrawals,
-                exchangeRateInfo,
-            ),
-            facilityExpense: facilityExpenseSummary,
+            ...(visibleResources.ownerWithdrawals &&
+                exchangeRateInfo && {
+                    ownerWithdrawals: this.createOwnerWithdrawalSummary(
+                        selectedPeriodWithdrawals,
+                        allTimeWithdrawals,
+                        exchangeRateInfo,
+                    ),
+                }),
+            ...(visibleResources.facilityExpenses &&
+                facilityExpenseSummary && {
+                    facilityExpense: facilityExpenseSummary,
+                }),
             highlights: this.calculateStatisticsHighlights(dailyReports),
         };
 

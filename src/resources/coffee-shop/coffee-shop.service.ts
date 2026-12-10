@@ -8,6 +8,8 @@ import { getEndOfDay, getStartOfDay } from "../../common/lib/date";
 import { round } from "../../common/lib/math";
 import { errorMessages } from "../../common/constants/error-messages";
 import { resourceNames } from "../../common/constants/resource-names";
+import { permissionActions } from "../../common/enums/permission-action";
+import { hasResourcePermission, withMandatoryReadPermissions } from "../../common/utils/permissions";
 import { coffeeShopDataCollectionsToClean } from "../../common/constants/coffee-shop-data-collections";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspaceMemberService } from "../workspace-member/workspace-member.service";
@@ -150,7 +152,7 @@ export class CoffeeShopService {
                 );
                 if (myShopAccess) {
                     myRole = myShopAccess.role;
-                    myPermissions = myShopAccess.permissions || [];
+                    myPermissions = withMandatoryReadPermissions(myShopAccess.permissions || []);
                 }
             }
 
@@ -532,14 +534,13 @@ export class CoffeeShopService {
     }
 
     private canReadStatistics(role: string, permissions: string[]) {
-        if (role === workspaceRoleKeys.owner || role === workspaceRoleKeys.admin) {
-            return true;
-        }
+        const isOwnerOrAdmin = role === workspaceRoleKeys.owner || role === workspaceRoleKeys.admin;
 
-        return (
-            permissions.includes("*:*") ||
-            permissions.includes(resourceNames.statistics) ||
-            permissions.some((permission) => permission.startsWith(`${resourceNames.statistics}:`))
+        return hasResourcePermission(
+            permissions,
+            resourceNames.statistics,
+            permissionActions.read,
+            isOwnerOrAdmin,
         );
     }
 }

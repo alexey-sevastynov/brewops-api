@@ -15,6 +15,7 @@ import { WorkspaceRoleKey, workspaceRoleKeys } from "./enums/workspace-role-key"
 import { WorkspaceInvitation, WorkspaceInvitationDocument } from "./workspace-invitation.schema";
 import { workspaceMemberErrorMessages } from "./workspace-member-constants";
 import { workspaceInvitationStatuses } from "./enums/workspace-invitation-status";
+import { withMandatoryReadPermissions } from "../../common/utils/permissions";
 
 const invitationEmailHtml = (link: string, workspaceName: string, email?: string) => `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
@@ -146,7 +147,7 @@ export class WorkspaceMemberService {
                 coffeeShopAccess: memberAccesses.map((a) => ({
                     coffeeShopId: a.coffeeShopId.toString(),
                     role: a.role,
-                    permissions: a.permissions,
+                    permissions: withMandatoryReadPermissions(a.permissions),
                 })),
             };
         });
@@ -196,7 +197,18 @@ export class WorkspaceMemberService {
     }
 
     async getInvitations(workspaceId: string) {
-        return this.invitationModel.find({ workspaceId, status: workspaceInvitationStatuses.pending }).exec();
+        const invitations = await this.invitationModel
+            .find({ workspaceId, status: workspaceInvitationStatuses.pending })
+            .lean()
+            .exec();
+
+        return invitations.map((invitation) => ({
+            ...invitation,
+            coffeeShopAccess: (invitation.coffeeShopAccess || []).map((item) => ({
+                ...item,
+                permissions: withMandatoryReadPermissions(item.permissions || []),
+            })),
+        }));
     }
 
     async cancelInvitation(invitationId: string, workspaceId: string) {
@@ -230,7 +242,7 @@ export class WorkspaceMemberService {
             invitation.coffeeShopAccess = coffeeShopAccess.map((item) => ({
                 coffeeShopId: new mongoose.Types.ObjectId(item.coffeeShopId),
                 role: item.role,
-                permissions: item.permissions || [],
+                permissions: withMandatoryReadPermissions(item.permissions || []),
             }));
         }
 
@@ -311,7 +323,7 @@ export class WorkspaceMemberService {
                     coffeeShopAccess?.map((item) => ({
                         coffeeShopId: new mongoose.Types.ObjectId(item.coffeeShopId),
                         role: item.role,
-                        permissions: item.permissions || [],
+                        permissions: withMandatoryReadPermissions(item.permissions || []),
                     })) || [],
                 token,
                 status: workspaceInvitationStatuses.pending,
