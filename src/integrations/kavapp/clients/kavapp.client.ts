@@ -31,6 +31,24 @@ export class KavappClient {
         return this.inventoryClient.getCatalog(coffeeShopId, email, password);
     }
 
+    getUsedIngredients(
+        coffeeShopId: string,
+        sdtime: string,
+        edtime: string,
+        email?: string,
+        password?: string,
+        pointId?: string,
+    ) {
+        return this.inventoryClient.getUsedIngredients(
+            coffeeShopId,
+            sdtime,
+            edtime,
+            email,
+            password,
+            pointId,
+        );
+    }
+
     getDailySalesRaw(
         coffeeShopId: string,
         sdtime: string,

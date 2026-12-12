@@ -20,3 +20,10 @@ export const kavappInventoryLabels: Record<KavappInventoryItemType, string> = {
     product: "Товари",
     kitchen: "Заготівлі",
 };
+
+export const kavappUsedIngredientItemTypeMap: Record<string, KavappInventoryItemType> = {
+    "1": kavappInventoryTypes.cup,
+    "2": kavappInventoryTypes.ingredient,
+    "3": kavappInventoryTypes.product,
+    "4": kavappInventoryTypes.kitchen,
+};
