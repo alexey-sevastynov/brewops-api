@@ -3,15 +3,18 @@ import { InjectModel } from "@nestjs/mongoose";
 import { format, subDays } from "date-fns";
 import { Model } from "mongoose";
 import { KavappClient } from "../../../../integrations/kavapp/clients/kavapp.client";
+import { KavappPriceClient } from "../../../../integrations/kavapp/clients/kavapp-price.client";
 import { KavappInventoryMapper } from "../../../../integrations/kavapp/mappers/kavapp-inventory.mapper";
 import { KavappCatalogItem } from "../../../../integrations/kavapp/types/inventory/kavapp-inventory-item";
 import { KavappInventoryResponse } from "../../../../integrations/kavapp/types/inventory/kavapp-inventory-response";
+import type { KavappPriceResponse } from "../../../../integrations/kavapp/types/inventory/kavapp-price-item";
 import {
     KavappUsageSummaryItem,
     KavappUsedIngredientItem,
 } from "../../../../integrations/kavapp/types/inventory/kavapp-used-ingredient";
 import { CoffeeShop } from "../../coffee-shop-schema";
 import { decrypt, isEncrypted } from "../../../../common/utils/crypto";
+import { roundToPrecision } from "../../../../common/utils/number";
 
 const decryptPassword = (raw?: string | null): string | undefined => {
     if (!raw) return undefined;
@@ -27,6 +30,7 @@ const formatIsoDate = (date: Date): string => format(date, "yyyy-MM-dd");
 export class KavappInventoryService {
     constructor(
         private readonly kavappClient: KavappClient,
+        private readonly kavappPriceClient: KavappPriceClient,
         @InjectModel(CoffeeShop.name) private readonly coffeeShopModel: Model<CoffeeShop>,
     ) {}
 
@@ -36,6 +40,12 @@ export class KavappInventoryService {
         const response = await this.kavappClient.getInventory(coffeeShopId, email, pass, activePointId);
 
         return KavappInventoryMapper.map(response);
+    }
+
+    async getPrices(coffeeShopId: string, pointId?: string): Promise<KavappPriceResponse> {
+        const { email, pass, activePointId } = await this.getShopCredentials(coffeeShopId, pointId);
+
+        return this.kavappPriceClient.getPrices(coffeeShopId, email, pass, activePointId);
     }
 
     async getCatalog(coffeeShopId: string): Promise<KavappCatalogItem[]> {
@@ -105,6 +115,7 @@ export class KavappInventoryService {
             if (total30d <= 0) return [];
 
             const key = this.getItemKey(item);
+            const perDay = total30d / 30;
 
             return [
                 {
@@ -113,8 +124,8 @@ export class KavappInventoryService {
                     units: item.units,
                     unitsName: item.unitsName,
                     total30d,
-                    perDay: Math.round(item.value / 30),
-                    perWeek: Math.round((item.value / 30) * 7),
+                    perDay: roundToPrecision(perDay, 2),
+                    perWeek: roundToPrecision(perDay * 7, 2),
                     presets: {
                         days7: Math.round(usage7dMap.get(key) ?? 0),
                         days14: Math.round(usage14dMap.get(key) ?? 0),

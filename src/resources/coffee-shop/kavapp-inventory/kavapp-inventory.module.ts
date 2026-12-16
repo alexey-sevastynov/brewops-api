@@ -2,7 +2,9 @@ import { Module } from "@nestjs/common";
 import { MongooseModule } from "@nestjs/mongoose";
 import { KavappInventory, KavappInventorySchema } from "./kavapp-inventory-schema";
 import { KavappInventoryService } from "./services/kavapp-inventory.service";
+import { KavappInventoryViewService } from "./services/kavapp-inventory-view.service";
 import { KavappSyncService } from "./services/kavapp-sync.service";
+import { KavappPriceChangeService } from "./services/kavapp-price-change.service";
 import { InventoryAlertService } from "./services/inventory-alert.service";
 import { KavappInventoryController } from "./controllers/kavapp-inventory.controller";
 import { KavappModule } from "../../../integrations/kavapp/kavapp.module";
@@ -25,7 +27,21 @@ import { CoffeeShop, CoffeeShopEntitySchema } from "../coffee-shop-schema";
     ],
 
     controllers: [KavappInventoryController, InventoryAlertRuleController],
-    providers: [KavappInventoryService, KavappSyncService, InventoryAlertService, InventoryAlertRuleService],
-    exports: [KavappInventoryService, KavappSyncService, InventoryAlertService, InventoryAlertRuleService],
+    providers: [
+        KavappInventoryService,
+        KavappInventoryViewService,
+        KavappSyncService,
+        KavappPriceChangeService,
+        InventoryAlertService,
+        InventoryAlertRuleService,
+    ],
+    exports: [
+        KavappInventoryService,
+        KavappInventoryViewService,
+        KavappSyncService,
+        KavappPriceChangeService,
+        InventoryAlertService,
+        InventoryAlertRuleService,
+    ],
 })
 export class KavappInventoryModule {}

@@ -1,12 +1,10 @@
 import { Controller, Get, Post, Query, Param, ParseIntPipe, DefaultValuePipe } from "@nestjs/common";
-import { KavappInventoryResponse } from "../../../../integrations/kavapp/types/inventory/kavapp-inventory-response";
 import { KavappInventoryService } from "../services/kavapp-inventory.service";
+import { KavappInventoryViewService } from "../services/kavapp-inventory-view.service";
 import { KavappSyncService } from "../services/kavapp-sync.service";
+import { KavappInventoryView } from "../types/kavapp-inventory-view";
 import { KavappCatalogItem } from "../../../../integrations/kavapp/types/inventory/kavapp-inventory-item";
-import {
-    KavappUsageSummaryItem,
-    KavappUsedIngredientItem,
-} from "../../../../integrations/kavapp/types/inventory/kavapp-used-ingredient";
+import { KavappUsedIngredientItem } from "../../../../integrations/kavapp/types/inventory/kavapp-used-ingredient";
 import { CheckPermission } from "../../../../resources/auth/decorators/check-permission.decorator";
 import { resourceNames } from "../../../../common/constants/resource-names";
 import { permissionActions } from "../../../../common/enums/permission-action";
@@ -15,16 +13,14 @@ import { permissionActions } from "../../../../common/enums/permission-action";
 export class KavappInventoryController {
     constructor(
         private readonly kavappInventoryService: KavappInventoryService,
+        private readonly kavappInventoryViewService: KavappInventoryViewService,
         private readonly kavappSyncService: KavappSyncService,
     ) {}
 
     @Get("inventory")
     @CheckPermission(resourceNames.kavapp, permissionActions.read)
-    async getInventory(
-        @Param("coffeeShopId") coffeeShopId: string,
-        @Query("pointId") pointId?: string,
-    ): Promise<KavappInventoryResponse> {
-        return this.kavappInventoryService.getCurrentInventory(coffeeShopId, pointId);
+    async getInventory(@Param("coffeeShopId") coffeeShopId: string): Promise<KavappInventoryView> {
+        return this.kavappInventoryViewService.getLatestInventory(coffeeShopId);
     }
 
     @Get("catalog")
@@ -44,24 +40,21 @@ export class KavappInventoryController {
         return this.kavappInventoryService.getUsedIngredients(coffeeShopId, sdtime, edtime, pointId);
     }
 
-    @Get("usage-summary")
-    @CheckPermission(resourceNames.kavapp, permissionActions.read)
-    async getUsageSummary(
-        @Param("coffeeShopId") coffeeShopId: string,
-        @Query("pointId") pointId?: string,
-    ): Promise<KavappUsageSummaryItem[]> {
-        return this.kavappInventoryService.getUsageSummary(coffeeShopId, pointId);
-    }
-
     @Post("sync")
     @CheckPermission(resourceNames.kavapp, permissionActions.write)
-    async sync(
+    async syncInventory(
         @Param("coffeeShopId") coffeeShopId: string,
         @Query("pointId") pointId?: string,
         @Query("testAlert") testAlert?: string,
     ) {
         const isTest = testAlert === "true";
-        return this.kavappSyncService.sync(coffeeShopId, pointId, isTest);
+        return this.kavappSyncService.syncInventory(coffeeShopId, pointId, isTest);
+    }
+
+    @Post("prices/sync")
+    @CheckPermission(resourceNames.kavapp, permissionActions.write)
+    async syncPrices(@Param("coffeeShopId") coffeeShopId: string, @Query("pointId") pointId?: string) {
+        return this.kavappSyncService.syncPrices(coffeeShopId, pointId);
     }
 
     @Get("snapshots/latest")

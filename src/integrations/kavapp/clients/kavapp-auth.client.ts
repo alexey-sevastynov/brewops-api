@@ -13,6 +13,7 @@ import { kavappEndpoints } from "../constants/kavapp-endpoints";
 @Injectable()
 export class KavappAuthClient {
     private readonly cachedTokens = new Map<string, string>();
+    private readonly pendingLogins = new Map<string, Promise<string>>();
 
     constructor(private readonly httpService: HttpService) {}
 
@@ -60,11 +61,7 @@ export class KavappAuthClient {
         password: string | undefined,
         fn: (token: string) => Promise<T>,
     ): Promise<T> {
-        let token = this.cachedTokens.get(coffeeShopId);
-
-        if (!token) {
-            token = await this.login(coffeeShopId, email, password);
-        }
+        let token = await this.getToken(coffeeShopId, email, password);
 
         try {
             return await fn(token);
@@ -75,10 +72,28 @@ export class KavappAuthClient {
 
             this.cachedTokens.delete(coffeeShopId);
 
-            token = await this.login(coffeeShopId, email, password);
+            token = await this.getToken(coffeeShopId, email, password);
 
             return fn(token);
         }
+    }
+
+    private async getToken(coffeeShopId: string, email?: string, password?: string): Promise<string> {
+        const cachedToken = this.cachedTokens.get(coffeeShopId);
+
+        if (cachedToken) return cachedToken;
+
+        const pendingLogin = this.pendingLogins.get(coffeeShopId);
+
+        if (pendingLogin) return pendingLogin;
+
+        const loginPromise = this.login(coffeeShopId, email, password).finally(() => {
+            this.pendingLogins.delete(coffeeShopId);
+        });
+
+        this.pendingLogins.set(coffeeShopId, loginPromise);
+
+        return loginPromise;
     }
 
     private isUnauthorized(error: unknown): boolean {
