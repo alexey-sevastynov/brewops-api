@@ -7,6 +7,9 @@ import { SendTableAnalysisTelegramDto } from "./dto/send-table-analysis-telegram
 import { TableAnalysisService } from "./services/table-analysis.service";
 import type { TableAnalysisContext } from "./types/table-analysis";
 import { type WorkspacePlanKey, workspacePlanKeys } from "../workspace/enums/workspace-plan-key";
+import { CheckPermission } from "../auth/decorators/check-permission.decorator";
+import { resourceNames } from "../../common/constants/resource-names";
+import { permissionActions } from "../../common/enums/permission-action";
 
 interface TableAnalysisRequest {
     workspace?: { _id?: Types.ObjectId; planKey?: WorkspacePlanKey };
@@ -19,6 +22,7 @@ export class TableAnalysisController {
     constructor(private readonly tableAnalysisService: TableAnalysisService) {}
 
     @Get("status")
+    @CheckPermission(resourceNames.aiAnalysis, permissionActions.read)
     @ApiOperation({ summary: "Get AI analysis availability, presets and daily quota for a table" })
     @ApiResponse({ status: 200, description: "Returns profile presets and remaining daily requests." })
     getStatus(@Query("profileKey") profileKey: string | undefined, @Req() request: TableAnalysisRequest) {
@@ -26,6 +30,7 @@ export class TableAnalysisController {
     }
 
     @Post()
+    @CheckPermission(resourceNames.aiAnalysis, permissionActions.read)
     @ApiOperation({ summary: "Analyze a table JSON snapshot with AI" })
     @ApiResponse({ status: 201, description: "Returns structured or plain-text analysis." })
     analyze(@Body() dto: AnalyzeTableDto, @Req() request: TableAnalysisRequest) {
@@ -33,6 +38,7 @@ export class TableAnalysisController {
     }
 
     @Post("telegram")
+    @CheckPermission(resourceNames.aiAnalysis, permissionActions.read)
     @ApiOperation({ summary: "Send an AI analysis result to the coffee shop Telegram chat" })
     @ApiResponse({ status: 201, description: "Sends the message and returns the number of chunks." })
     sendToTelegram(@Body() dto: SendTableAnalysisTelegramDto, @Req() request: TableAnalysisRequest) {

@@ -7,6 +7,7 @@ export const resourceNames = {
     ownerWithdrawals: "ownerWithdrawals",
     kavapp: "kavapp",
     statistics: "statistics",
+    aiAnalysis: "aiAnalysis",
 } as const;
 
 export type ResourceName = (typeof resourceNames)[keyof typeof resourceNames];
