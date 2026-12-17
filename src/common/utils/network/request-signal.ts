@@ -6,7 +6,7 @@ interface RequestSignal {
     cleanup: VoidFunction;
 }
 
-export function createRequestTimeout(): RequestSignal {
+export function createRequestTimeout(timeoutMs: number = timing.fiveSecondsInMilliseconds): RequestSignal {
     if (!isServerlessMode()) {
         return {
             signal: undefined,
@@ -16,7 +16,7 @@ export function createRequestTimeout(): RequestSignal {
 
     const controller = new AbortController();
 
-    const timeoutId = setTimeout(() => controller.abort(), timing.fiveSecondsInMilliseconds);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     return {
         signal: controller.signal,

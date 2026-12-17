@@ -7,6 +7,7 @@ export interface WorkspacePlanLimits {
     historyDays: number;
     allowKavappIntegration: boolean;
     allowTelegramIntegration: boolean;
+    aiAnalysisDailyLimit: number;
 }
 
 export const workspacePlanLimits: Record<WorkspacePlanKey, WorkspacePlanLimits> = {
@@ -17,6 +18,7 @@ export const workspacePlanLimits: Record<WorkspacePlanKey, WorkspacePlanLimits> 
         historyDays: 30,
         allowKavappIntegration: false,
         allowTelegramIntegration: false,
+        aiAnalysisDailyLimit: 2,
     },
     [workspacePlanKeys.pro]: {
         maxCoffeeShops: 5,
@@ -25,6 +27,7 @@ export const workspacePlanLimits: Record<WorkspacePlanKey, WorkspacePlanLimits> 
         historyDays: 365,
         allowKavappIntegration: true,
         allowTelegramIntegration: true,
+        aiAnalysisDailyLimit: 200,
     },
     [workspacePlanKeys.business]: {
         maxCoffeeShops: Number.POSITIVE_INFINITY,
@@ -33,6 +36,7 @@ export const workspacePlanLimits: Record<WorkspacePlanKey, WorkspacePlanLimits> 
         historyDays: Number.POSITIVE_INFINITY,
         allowKavappIntegration: true,
         allowTelegramIntegration: true,
+        aiAnalysisDailyLimit: 500,
     },
 };
 

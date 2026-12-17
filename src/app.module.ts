@@ -22,6 +22,7 @@ import { WorkspaceModule } from "./resources/workspace/workspace.module";
 import { WorkspaceMemberModule } from "./resources/workspace-member/workspace-member.module";
 import { CoffeeShopModule } from "./resources/coffee-shop/coffee-shop.module";
 import { CoffeeShopAccessModule } from "./resources/coffee-shop-access/coffee-shop-access.module";
+import { AiAnalysisModule } from "./resources/ai-analysis/ai-analysis.module";
 
 @Module({
     imports: [
@@ -46,6 +47,7 @@ import { CoffeeShopAccessModule } from "./resources/coffee-shop-access/coffee-sh
         WorkspaceMemberModule,
         CoffeeShopModule,
         CoffeeShopAccessModule,
+        AiAnalysisModule,
     ],
     controllers: [AppController],
     providers: [AppService],

@@ -38,12 +38,15 @@ export class TelegramService {
         return `${telegramApiUrl}/bot${this.botToken}`;
     }
 
-    async sendMessage(chatId: string, text: string) {
-        return this.request(telegramMethods.sendMessage, {
+    async sendMessage(chatId: string, text: string, parseMode: string | null = telegramParseModes.markdown) {
+        const body: Record<string, unknown> = {
             chat_id: chatId,
             text,
-            parse_mode: telegramParseModes.markdown,
-        });
+        };
+
+        if (parseMode) body.parse_mode = parseMode;
+
+        return this.request(telegramMethods.sendMessage, body);
     }
 
     async editMessageText(chatId: string, messageId: number, text: string) {
