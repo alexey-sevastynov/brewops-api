@@ -77,11 +77,17 @@ export class KavappSyncService {
         });
 
         const saved = await snapshot.save();
-        const changedCount = await this.priceChangeService.notifyIfChanged(
-            coffeeShopId,
-            previousSnapshot?.prices,
-            prices,
-        );
+        let changedCount = 0;
+
+        try {
+            changedCount = await this.priceChangeService.notifyIfChanged(
+                coffeeShopId,
+                previousSnapshot?.prices,
+                prices,
+            );
+        } catch (priceChangeError) {
+            this.logger.error("Failed to send price change Telegram notification", priceChangeError);
+        }
 
         return { snapshot: saved, changedCount };
     }

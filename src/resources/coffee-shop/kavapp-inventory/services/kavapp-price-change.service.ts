@@ -6,16 +6,12 @@ import {
     KavappPriceItem,
     KavappPriceResponse,
 } from "../../../../integrations/kavapp/types/inventory/kavapp-price-item";
-import {
-    kavappInventoryItemTypes,
-    kavappInventoryLabels,
-} from "../../../../integrations/kavapp/constants/kavapp-inventory";
+import { kavappInventoryItemTypes } from "../../../../integrations/kavapp/constants/kavapp-inventory";
+import { buildPriceChangeTelegramMessage } from "../../../../common/utils/telegram/price-change-telegram";
 import { CoffeeShop } from "../../coffee-shop-schema";
-
-type PriceCategory = (typeof kavappInventoryItemTypes)[number];
+import { kavappPriceChangeTelegramLabels } from "../constants/kavapp-price-change-telegram";
 
 interface ChangedPrice {
-    category: PriceCategory;
     previous: KavappPriceItem;
     current: KavappPriceItem;
 }
@@ -38,13 +34,14 @@ export class KavappPriceChangeService {
 
         if (!changedPrices.length) return 0;
 
+        const message = this.formatChangeMessage(changedPrices);
+
+        if (!message) return 0;
+
         const shop = await this.coffeeShopModel.findById(coffeeShopId).exec();
 
         if (shop?.telegramChatId) {
-            await this.telegramService.sendMessage(
-                shop.telegramChatId,
-                this.formatChangeMessage(changedPrices),
-            );
+            await this.telegramService.sendMessage(shop.telegramChatId, message, null);
         }
 
         return changedPrices.length;
@@ -60,7 +57,7 @@ export class KavappPriceChangeService {
                 const previousItem = previousItems.get(currentItem.itemid);
 
                 if (previousItem && previousItem.packPrice !== currentItem.packPrice) {
-                    changedPrices.push({ category, previous: previousItem, current: currentItem });
+                    changedPrices.push({ previous: previousItem, current: currentItem });
                 }
             }
         }
@@ -69,14 +66,19 @@ export class KavappPriceChangeService {
     }
 
     private formatChangeMessage(changes: ChangedPrice[]) {
-        const lines = changes.map(({ category, previous, current }) => {
-            const difference = current.packPrice - previous.packPrice;
-            const direction = difference > 0 ? "⬆️ Ціна зросла" : "⬇️ Ціна знизилася";
-            const packDescription = current.pack ? ` (${current.pack} ${current.unitsName || "од."})` : "";
+        const items = changes.map(({ previous, current }) => ({
+            name: this.formatItemName(current),
+            previousPrice: previous.packPrice,
+            currentPrice: current.packPrice,
+        }));
 
-            return `${direction}: ${current.name}${packDescription}\n${previous.packPrice.toFixed(2)} → ${current.packPrice.toFixed(2)} грн за упаковку (${difference > 0 ? "+" : ""}${difference.toFixed(2)} грн) · ${kavappInventoryLabels[category]}`;
+        return buildPriceChangeTelegramMessage({
+            title: kavappPriceChangeTelegramLabels.title,
+            items,
         });
+    }
 
-        return `📊 Зміни собівартості на торговій точці\n\n${lines.join("\n\n")}`;
+    private formatItemName(item: KavappPriceItem) {
+        return item.pack ? `${item.name} (${item.pack} ${item.unitsName || "од."})` : item.name;
     }
 }
