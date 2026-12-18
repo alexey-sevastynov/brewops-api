@@ -20,6 +20,7 @@ export const collectionNames = {
     facilityExpenses: "facilityexpenses",
     ownerWithdrawals: "ownerwithdrawals",
     kavappInventories: "kavappinventories",
+    kavappPrimeCostSnapshots: "kavappprimecostsnapshots",
     inventoryAlertRules: "inventoryalertrules",
     coffeeShops: "coffeeshops",
     workspaces: "workspaces",

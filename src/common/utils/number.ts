@@ -20,6 +20,15 @@ export function formatNumber(value: number, decimals = 0) {
     return numberFormatter.format(value);
 }
 
+export function formatNumberFixed(value: number, decimals = 2) {
+    const numberFormatter = new Intl.NumberFormat("uk-UA", {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+    });
+
+    return numberFormatter.format(value);
+}
+
 export function toNumber(value: string | number | undefined) {
     if (value === undefined || value === "") return undefined;
 

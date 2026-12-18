@@ -2,6 +2,7 @@ export const kavappEndpoints = {
     login: "/admin/login",
     inventory: (pointId: string) => `/nowreport/${pointId}`,
     prices: (pointId: string) => `/nowprice?id=${pointId}`,
+    primeCostOnSalePoint: (pointId: string) => `/primecostonsalepoint/${pointId}`,
     useIngredients: "/useingredients",
     catalog: {
         product: "/product",

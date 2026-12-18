@@ -17,6 +17,7 @@ import { FacilityExpenseModule } from "./resources/coffee-shop/facility-expense/
 import { OwnerWithdrawalModule } from "./resources/coffee-shop/owner-withdrawal/owner-withdrawal.module";
 import { TelegramModule } from "./infra/telegram/telegram.module";
 import { KavappInventoryModule } from "./resources/coffee-shop/kavapp-inventory/kavapp-inventory.module";
+import { KavappPrimeCostModule } from "./resources/coffee-shop/kavapp-prime-cost/kavapp-prime-cost.module";
 import { KavappSalesModule } from "./resources/coffee-shop/kavapp-sales/kavapp-sales.module";
 import { WorkspaceModule } from "./resources/workspace/workspace.module";
 import { WorkspaceMemberModule } from "./resources/workspace-member/workspace-member.module";
@@ -42,6 +43,7 @@ import { AiAnalysisModule } from "./resources/ai-analysis/ai-analysis.module";
         FacilityExpenseModule,
         OwnerWithdrawalModule,
         KavappInventoryModule,
+        KavappPrimeCostModule,
         KavappSalesModule,
         WorkspaceModule,
         WorkspaceMemberModule,

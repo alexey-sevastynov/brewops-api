@@ -8,5 +8,6 @@ export const coffeeShopDataCollectionsToClean = [
     collectionNames.facilityExpenses,
     collectionNames.ownerWithdrawals,
     collectionNames.kavappInventories,
+    collectionNames.kavappPrimeCostSnapshots,
     collectionNames.inventoryAlertRules,
 ] as const;
