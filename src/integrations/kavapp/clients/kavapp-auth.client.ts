@@ -9,13 +9,18 @@ import { KavappLoginRequest } from "../types/auth/kavapp-login-request";
 import { kavappErrorMessages } from "../constants/kavapp-error-messages";
 import { kavappValidationMessages } from "../constants/kavapp-validation-messages";
 import { kavappEndpoints } from "../constants/kavapp-endpoints";
+import { getLoginProblems } from "../guards/kavapp-response.guards";
+import { KavappLogService } from "../services/kavapp-log.service";
 
 @Injectable()
 export class KavappAuthClient {
     private readonly cachedTokens = new Map<string, string>();
     private readonly pendingLogins = new Map<string, Promise<string>>();
 
-    constructor(private readonly httpService: HttpService) {}
+    constructor(
+        private readonly httpService: HttpService,
+        private readonly logService: KavappLogService,
+    ) {}
 
     async login(coffeeShopId: string, email?: string, password?: string): Promise<string> {
         if (!email || !password) {
@@ -34,6 +39,12 @@ export class KavappAuthClient {
                     kavappLoginRequest,
                 ),
             );
+            const contractProblems = getLoginProblems(kavappLoginResponse.data);
+
+            if (contractProblems.length) {
+                this.logService.logContractChanged(kavappEndpoints.login, contractProblems);
+                throw new HttpException(kavappErrorMessages.unexpectedResponse, HttpStatus.BAD_GATEWAY);
+            }
 
             if (kavappLoginResponse.data.error) {
                 throw new HttpException(kavappErrorMessages.authenticationFailed, HttpStatus.UNAUTHORIZED);
@@ -48,6 +59,8 @@ export class KavappAuthClient {
             if (error instanceof HttpException) {
                 throw error;
             }
+
+            this.logService.logRequestFailed(kavappEndpoints.login, error);
 
             throw new HttpException(kavappErrorMessages.authenticationRequestFailed, HttpStatus.BAD_GATEWAY, {
                 cause: error,

@@ -14,6 +14,8 @@ import {
 import { KavappInventoryMapper } from "../mappers/kavapp-inventory.mapper";
 import { kavappErrorMessages } from "../constants/kavapp-error-messages";
 import { kavappEndpoints } from "../constants/kavapp-endpoints";
+import { getInventoryProblems, getUsedIngredientsProblems } from "../guards/kavapp-response.guards";
+import { KavappLogService } from "../services/kavapp-log.service";
 import { KavappAuthClient } from "./kavapp-auth.client";
 import { kavappDefaultValues } from "../constants/kavapp-default-values";
 import { kavappInventoryTypes } from "../constants/kavapp-inventory";
@@ -23,6 +25,7 @@ export class KavappInventoryClient {
     constructor(
         private readonly httpService: HttpService,
         private readonly authClient: KavappAuthClient,
+        private readonly logService: KavappLogService,
     ) {}
 
     async getInventory(
@@ -32,17 +35,23 @@ export class KavappInventoryClient {
         pointId?: string,
     ): Promise<KavappInventoryResponse> {
         const activePointId = pointId || getRequiredEnv(envKeys.kavappPointId) || kavappDefaultValues.pointId;
+        const endpoint = kavappEndpoints.inventory(activePointId);
 
         try {
             return await this.authClient.executeWithAuth(coffeeShopId, email, password, async (token) => {
                 const kavappOldApiUrl = getRequiredEnv(envKeys.kavappOldApiUrl);
 
                 const response = await firstValueFrom(
-                    this.httpService.get<KavappInventoryResponse>(
-                        `${kavappOldApiUrl}${kavappEndpoints.inventory(activePointId)}`,
-                        { params: { token } },
-                    ),
+                    this.httpService.get<KavappInventoryResponse>(`${kavappOldApiUrl}${endpoint}`, {
+                        params: { token },
+                    }),
                 );
+                const contractProblems = getInventoryProblems(response.data);
+
+                if (contractProblems.length) {
+                    this.logService.logContractChanged(endpoint, contractProblems);
+                    throw new HttpException(kavappErrorMessages.unexpectedResponse, HttpStatus.BAD_GATEWAY);
+                }
 
                 return response.data;
             });
@@ -50,6 +59,8 @@ export class KavappInventoryClient {
             if (error instanceof HttpException) {
                 throw error;
             }
+
+            this.logService.logRequestFailed(endpoint, error);
 
             throw new HttpException(kavappErrorMessages.inventoryFetchFailed, HttpStatus.BAD_REQUEST, {
                 cause: error,
@@ -96,6 +107,7 @@ export class KavappInventoryClient {
         pointId?: string,
     ): Promise<KavappUsedIngredientItem[]> {
         const activePointId = pointId || getRequiredEnv(envKeys.kavappPointId) || kavappDefaultValues.pointId;
+        const endpoint = kavappEndpoints.useIngredients;
 
         try {
             return await this.authClient.executeWithAuth(coffeeShopId, email, password, async (token) => {
@@ -103,7 +115,7 @@ export class KavappInventoryClient {
 
                 const response = await firstValueFrom(
                     this.httpService.put<KavappUsedIngredientRawItem[]>(
-                        `${kavappOldApiUrl}${kavappEndpoints.useIngredients}`,
+                        `${kavappOldApiUrl}${endpoint}`,
                         {
                             dateRangePicker: { sdtime, edtime },
                             idsalepoint: activePointId,
@@ -120,15 +132,21 @@ export class KavappInventoryClient {
                         },
                     ),
                 );
+                const contractProblems = getUsedIngredientsProblems(response.data);
 
-                return KavappInventoryMapper.mapUsedIngredients(
-                    Array.isArray(response.data) ? response.data : [],
-                );
+                if (contractProblems.length) {
+                    this.logService.logContractChanged(endpoint, contractProblems);
+                    throw new HttpException(kavappErrorMessages.unexpectedResponse, HttpStatus.BAD_GATEWAY);
+                }
+
+                return KavappInventoryMapper.mapUsedIngredients(response.data);
             });
         } catch (error) {
             if (error instanceof HttpException) {
                 throw error;
             }
+
+            this.logService.logRequestFailed(endpoint, error);
 
             throw new HttpException(kavappErrorMessages.usageFetchFailed, HttpStatus.BAD_GATEWAY, {
                 cause: error,

@@ -8,6 +8,8 @@ import { isArray, isNumber, isString } from "../../../common/utils/guards";
 import { KavappAuthClient } from "./kavapp-auth.client";
 import { kavappEndpoints } from "../constants/kavapp-endpoints";
 import { kavappErrorMessages } from "../constants/kavapp-error-messages";
+import { getPriceProblems } from "../guards/kavapp-response.guards";
+import { KavappLogService } from "../services/kavapp-log.service";
 import { KavappPriceItem, KavappPriceResponse } from "../types/inventory/kavapp-price-item";
 import { kavappInventoryItemTypes } from "../constants/kavapp-inventory";
 
@@ -16,6 +18,7 @@ export class KavappPriceClient {
     constructor(
         private readonly httpService: HttpService,
         private readonly authClient: KavappAuthClient,
+        private readonly logService: KavappLogService,
     ) {}
 
     async getPrices(
@@ -25,20 +28,29 @@ export class KavappPriceClient {
         pointId?: string,
     ): Promise<KavappPriceResponse> {
         const activePointId = pointId || getRequiredEnv(envKeys.kavappPointId);
+        const endpoint = kavappEndpoints.prices(activePointId);
 
         try {
             return await this.authClient.executeWithAuth(coffeeShopId, email, password, async (token) => {
                 const response = await firstValueFrom(
                     this.httpService.get<Record<string, unknown>>(
-                        `${getRequiredEnv(envKeys.kavappOldApiUrl)}${kavappEndpoints.prices(activePointId)}`,
+                        `${getRequiredEnv(envKeys.kavappOldApiUrl)}${endpoint}`,
                         { params: { token } },
                     ),
                 );
+                const contractProblems = getPriceProblems(response.data);
+
+                if (contractProblems.length) {
+                    this.logService.logContractChanged(endpoint, contractProblems);
+                    throw new HttpException(kavappErrorMessages.unexpectedResponse, HttpStatus.BAD_GATEWAY);
+                }
 
                 return this.mapResponse(response.data);
             });
         } catch (error) {
             if (error instanceof HttpException) throw error;
+
+            this.logService.logRequestFailed(endpoint, error);
 
             throw new HttpException(kavappErrorMessages.inventoryFetchFailed, HttpStatus.BAD_GATEWAY, {
                 cause: error,

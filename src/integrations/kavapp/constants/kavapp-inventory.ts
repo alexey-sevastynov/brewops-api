@@ -14,13 +14,6 @@ export const kavappInventoryItemTypes = [
     kavappInventoryTypes.kitchen,
 ] as const;
 
-export const kavappInventoryLabels: Record<KavappInventoryItemType, string> = {
-    ingredient: "Інгредієнти",
-    cup: "Посуд",
-    product: "Товари",
-    kitchen: "Заготівлі",
-};
-
 export const kavappUsedIngredientItemTypeMap: Record<string, KavappInventoryItemType> = {
     "1": kavappInventoryTypes.cup,
     "2": kavappInventoryTypes.ingredient,

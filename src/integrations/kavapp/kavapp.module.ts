@@ -6,10 +6,12 @@ import { KavappInventoryClient } from "./clients/kavapp-inventory.client";
 import { KavappAuthClient } from "./clients/kavapp-auth.client";
 import { KavappPriceClient } from "./clients/kavapp-price.client";
 import { KavappPrimeCostClient } from "./clients/kavapp-prime-cost.client";
+import { KavappLogService } from "./services/kavapp-log.service";
 
 @Module({
     imports: [HttpModule.register({ timeout: 10_000 })],
     providers: [
+        KavappLogService,
         KavappClient,
         KavappAuthClient,
         KavappInventoryClient,

@@ -6,4 +6,5 @@ export const kavappErrorMessages = {
     usageFetchFailed: "Failed to fetch ingredient usage from Kavapp.",
     salesFetchFailed: "Failed to fetch sales reports from Kavapp.",
     missingIdentifier: `Kavapp item is missing a valid identifier`,
+    unexpectedResponse: "Kavapp response format changed.",
 } as const;
