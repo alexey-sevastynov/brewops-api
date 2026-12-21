@@ -1,4 +1,5 @@
 import { toNumber } from "../../../common/utils/number";
+import { isEmptyCategoryPlaceholderItem } from "../guards/kavapp-response.guards";
 import type {
     KavappPrimeCostItem,
     KavappPrimeCostRawItem,
@@ -18,6 +19,7 @@ export class KavappPrimeCostMapper {
 
     private static mapCategory(items?: KavappPrimeCostRawItem[]): KavappPrimeCostItem[] {
         return (items ?? []).flatMap((item): KavappPrimeCostItem[] => {
+            if (isEmptyCategoryPlaceholderItem(item)) return [];
             if (!item?.name) return [];
 
             return [

@@ -115,6 +115,28 @@ describe("getPriceProblems", () => {
         expect(problems).toContain("ingredient[0].itemid: expected identifier");
         expect(problems).toContain("ingredient[0].packPrice: expected number");
     });
+
+    it("accepts empty category placeholder item", () => {
+        const response = {
+            cup: [],
+            ingredient: [validPriceItem],
+            product: [],
+            kitchen: [{ message: "Дані відсутні" }],
+        };
+
+        expect(getPriceProblems(response)).toEqual([]);
+    });
+
+    it("still reports non-placeholder items without fields", () => {
+        const response = {
+            cup: [],
+            ingredient: [],
+            product: [],
+            kitchen: [{ message: "Дані відсутні", name: "X" }],
+        };
+
+        expect(getPriceProblems(response)).toContain("kitchen[0].itemid: expected identifier");
+    });
 });
 
 describe("getUsedIngredientsProblems", () => {

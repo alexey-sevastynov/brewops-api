@@ -35,7 +35,7 @@ describe("buildPriceChangeTelegramMessage", () => {
         });
 
         expect(message).toBe(
-            `${messageTitle}\n\n⬇️ Подешевелі (1)\n• Лате орео — 26,89 → ${formatUah(26.83)}`,
+            `${messageTitle}\n\n⬇️ Подешевшали (1)\n• Лате орео — 26,89 → ${formatUah(26.83)}`,
         );
         expect(message).not.toContain("Подорожчали");
     });

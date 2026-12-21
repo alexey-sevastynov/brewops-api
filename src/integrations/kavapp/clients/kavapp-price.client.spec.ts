@@ -71,6 +71,21 @@ describe("KavappPriceClient", () => {
         ]);
     });
 
+    it("skips empty category placeholder item", async () => {
+        const rawResponseWithPlaceholder = {
+            ...validRawResponse,
+            kitchen: [{ message: "Дані відсутні" }],
+        };
+        const get = jest.fn().mockReturnValue(of({ data: rawResponseWithPlaceholder }));
+        const { client, logContractChanged } = createPriceClient(get);
+
+        const result = await client.getPrices("coffee-shop-1", "email", "password", "1");
+
+        expect(result.kitchen).toEqual([]);
+        expect(result.ingredient).toHaveLength(1);
+        expect(logContractChanged).not.toHaveBeenCalled();
+    });
+
     it("logs error and throws when request failed", async () => {
         const requestError = new Error("Request timeout");
         const get = jest.fn().mockReturnValue(throwError(() => requestError));

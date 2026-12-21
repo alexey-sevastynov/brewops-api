@@ -55,10 +55,15 @@ function getItemsProblems(raw: unknown, path: string, getProblems: ItemProblemsG
     return raw.flatMap((item, index) => {
         const itemPath = `${path}[${index}]`;
 
+        if (isEmptyCategoryPlaceholderItem(item)) return [];
         if (!isRecord(item)) return [`${itemPath}: expected object`];
 
         return getProblems(item, itemPath);
     });
+}
+
+export function isEmptyCategoryPlaceholderItem(value: unknown): value is { message: string } {
+    return isRecord(value) && Object.keys(value).length === 1 && isFilledString(value.message);
 }
 
 function getTextProblems(item: Record<string, unknown>, path: string, fields: string[]) {

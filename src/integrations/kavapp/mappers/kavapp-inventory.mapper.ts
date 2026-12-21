@@ -6,6 +6,7 @@ import type {
     KavappUsedIngredientItem,
     KavappUsedIngredientRawItem,
 } from "../types/inventory/kavapp-used-ingredient";
+import { isEmptyCategoryPlaceholderItem } from "../guards/kavapp-response.guards";
 
 export class KavappInventoryMapper {
     static mapItem<T extends KavappInventoryItem>(item: T): T {
@@ -20,15 +21,17 @@ export class KavappInventoryMapper {
 
     static map(response: KavappInventoryResponse): KavappInventoryResponse {
         return {
-            cup: (response.cup ?? []).map((item) => this.mapItem(item)),
-            ingredient: (response.ingredient ?? []).map((item) => this.mapItem(item)),
-            product: (response.product ?? []).map((item) => this.mapItem(item)),
-            kitchen: (response.kitchen ?? []).map((item) => this.mapItem(item)),
+            cup: this.mapCategory(response.cup),
+            ingredient: this.mapCategory(response.ingredient),
+            product: this.mapCategory(response.product),
+            kitchen: this.mapCategory(response.kitchen),
         };
     }
 
     static mapUsedIngredients(items: KavappUsedIngredientRawItem[]): KavappUsedIngredientItem[] {
         return items.flatMap((item): KavappUsedIngredientItem[] => {
+            if (isEmptyCategoryPlaceholderItem(item)) return [];
+
             const itemType = kavappUsedIngredientItemTypeMap[String(item.itemType)];
             if (!itemType || !item.name) return [];
 
@@ -46,5 +49,11 @@ export class KavappInventoryMapper {
                 },
             ];
         });
+    }
+
+    private static mapCategory(items?: KavappInventoryItem[]): KavappInventoryItem[] {
+        return (items ?? [])
+            .filter((item) => !isEmptyCategoryPlaceholderItem(item))
+            .map((item) => this.mapItem(item));
     }
 }

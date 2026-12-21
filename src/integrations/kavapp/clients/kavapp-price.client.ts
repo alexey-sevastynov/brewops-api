@@ -8,7 +8,7 @@ import { isArray, isNumber, isString } from "../../../common/utils/guards";
 import { KavappAuthClient } from "./kavapp-auth.client";
 import { kavappEndpoints } from "../constants/kavapp-endpoints";
 import { kavappErrorMessages } from "../constants/kavapp-error-messages";
-import { getPriceProblems } from "../guards/kavapp-response.guards";
+import { getPriceProblems, isEmptyCategoryPlaceholderItem } from "../guards/kavapp-response.guards";
 import { KavappLogService } from "../services/kavapp-log.service";
 import { KavappPriceItem, KavappPriceResponse } from "../types/inventory/kavapp-price-item";
 import { kavappInventoryItemTypes } from "../constants/kavapp-inventory";
@@ -69,6 +69,7 @@ export class KavappPriceClient {
 
         return value.flatMap((rawItem): KavappPriceItem[] => {
             if (!rawItem || typeof rawItem !== typeNames.object) return [];
+            if (isEmptyCategoryPlaceholderItem(rawItem)) return [];
 
             const item = rawItem as Record<string, unknown>;
             const itemid = this.toStringValue(item.itemid);
