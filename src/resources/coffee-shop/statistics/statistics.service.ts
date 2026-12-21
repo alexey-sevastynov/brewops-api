@@ -367,7 +367,9 @@ export class StatisticsService {
             employeeStats[employeeId].averageWriteOffPercent += report.writeOffPercent ?? 0;
             employeeStats[employeeId].averageSalaryPercent += report.salaryPercent ?? 0;
 
-            if (report.kavappSales?.summary) {
+            const kavappSalesMetrics = this.getKavappSalesMetrics(report);
+
+            if (kavappSalesMetrics) {
                 if (!employeeKavappStats[employeeId]) {
                     employeeKavappStats[employeeId] = {
                         kavappShifts: 0,
@@ -377,10 +379,9 @@ export class StatisticsService {
                     };
                 }
                 employeeKavappStats[employeeId].kavappShifts += 1;
-                employeeKavappStats[employeeId].totalChecks += report.kavappSales.summary.totalChecks ?? 0;
-                employeeKavappStats[employeeId].kavappRevenue += report.kavappSales.summary.totalRevenue ?? 0;
-                employeeKavappStats[employeeId].totalItemsSold +=
-                    report.kavappSales.summary.totalItemsSold ?? 0;
+                employeeKavappStats[employeeId].totalChecks += kavappSalesMetrics.totalChecks;
+                employeeKavappStats[employeeId].kavappRevenue += kavappSalesMetrics.totalRevenue;
+                employeeKavappStats[employeeId].totalItemsSold += kavappSalesMetrics.totalItemsSold;
             }
         }
 
@@ -404,7 +405,7 @@ export class StatisticsService {
                     kavapp.totalChecks > 0 ? round(kavapp.kavappRevenue / kavapp.totalChecks) : 0;
                 stats.averageItemsSoldPerShift = round(kavapp.totalItemsSold / kavapp.kavappShifts);
                 stats.averageItemsPerCheck =
-                    kavapp.totalChecks > 0 ? round(kavapp.totalItemsSold / kavapp.totalChecks, 2) : 0;
+                    kavapp.totalChecks > 0 ? round(kavapp.totalItemsSold / kavapp.totalChecks) : 0;
             }
         }
 
@@ -547,7 +548,7 @@ export class StatisticsService {
     private calculateStatisticsHighlights(dailyReports: DailyReport[]) {
         if (!dailyReports || dailyReports.length <= 1) return undefined;
 
-        const kavappReports = dailyReports.filter((report) => report.kavappSales?.summary !== undefined);
+        const kavappReports = dailyReports.filter((report) => this.hasKavappSalesMetrics(report));
         const hasKavapp = kavappReports.length > 1;
 
         const statisticsHighlights: StatisticsHighlights = {
@@ -560,26 +561,50 @@ export class StatisticsService {
             ...(hasKavapp && {
                 checksCount: this.findMetricHighlight(
                     kavappReports,
-                    (report) => report.kavappSales?.summary.totalChecks ?? 0,
+                    (report) => this.getKavappSalesMetrics(report)?.totalChecks ?? 0,
                 ),
                 averageCheck: this.findMetricHighlight(
                     kavappReports,
-                    (report) => report.kavappSales?.summary.averageCheck ?? 0,
+                    (report) => this.getKavappSalesMetrics(report)?.averageCheck ?? 0,
                 ),
                 itemsSold: this.findMetricHighlight(
                     kavappReports,
-                    (report) => report.kavappSales?.summary.totalItemsSold ?? 0,
+                    (report) => this.getKavappSalesMetrics(report)?.totalItemsSold ?? 0,
                 ),
-                itemsPerCheck: this.findMetricHighlight(kavappReports, (report) => {
-                    const checks = report.kavappSales?.summary.totalChecks ?? 0;
-                    const items = report.kavappSales?.summary.totalItemsSold ?? 0;
-
-                    return checks > 0 ? items / checks : 0;
-                }),
+                itemsPerCheck: this.findMetricHighlight(
+                    kavappReports,
+                    (report) => this.getKavappSalesMetrics(report)?.itemsPerCheck ?? 0,
+                ),
             }),
         };
 
         return statisticsHighlights;
+    }
+
+    private hasKavappSalesMetrics(report: DailyReport) {
+        return report.totalChecks !== undefined || report.kavappSales?.summary !== undefined;
+    }
+
+    private getKavappSalesMetrics(report: DailyReport) {
+        const kavappSalesSummary = report.kavappSales?.summary;
+
+        if (report.totalChecks === undefined && !kavappSalesSummary) {
+            return undefined;
+        }
+
+        const totalChecks = report.totalChecks ?? kavappSalesSummary?.totalChecks ?? 0;
+        const averageCheck = report.averageCheck ?? kavappSalesSummary?.averageCheck ?? 0;
+        const totalItemsSold = report.totalItemsSold ?? kavappSalesSummary?.totalItemsSold ?? 0;
+        const itemsPerCheck =
+            report.itemsPerCheck ?? (totalChecks > 0 ? round(totalItemsSold / totalChecks) : 0);
+
+        return {
+            totalChecks,
+            averageCheck,
+            totalItemsSold,
+            totalRevenue: kavappSalesSummary?.totalRevenue ?? 0,
+            itemsPerCheck,
+        };
     }
 
     private findMetricHighlight(reports: DailyReport[], getValue: (report: DailyReport) => number) {

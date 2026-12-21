@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, Logger, Optional } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model } from "mongoose";
-import { percent, toDecimalPercent } from "../../../common/lib/math";
+import { percent, round, toDecimalPercent } from "../../../common/lib/math";
 import { errorMessages } from "../../../common/constants/error-messages";
 import { type KavappDailySalesAnalytics } from "../../../integrations/kavapp/types/sales/kavapp-sales-analytics.types";
 import { KavappSalesService } from "../kavapp-sales/services/kavapp-sales.service";
@@ -64,10 +64,10 @@ export class DailyReportService {
             }
         }
 
-        const calculatedDailyReportFields = this.getCalculatedDailyReportFields(
-            employee,
-            createDailyReportDto,
-        );
+        const calculatedDailyReportFields = this.getCalculatedDailyReportFields(employee, {
+            ...createDailyReportDto,
+            ...(kavappSales ? { kavappSales } : {}),
+        });
 
         const normalizedDescription = this.normalizeDescription(createDailyReportDto.description);
         const reportData = { ...createDailyReportDto };
@@ -161,6 +161,7 @@ export class DailyReportService {
                 terminalRevenue: analytics.summary?.terminalTotal ?? 0,
                 costOfGoods: analytics.summary?.costOfGoods ?? 0,
                 productWriteOffs: analytics.summary?.productWriteOffs ?? 0,
+                ...this.getKavappSalesMetrics(analytics),
             };
         } catch (error) {
             this.logger.error(`Failed to get Kavapp sync values: ${(error as Error).message}`);
@@ -190,9 +191,23 @@ export class DailyReportService {
             writeOffPercent: percent(dailyReportInput.productWriteOffs, totalRevenue),
             cashPercent: percent(dailyReportInput.cashRevenue, totalRevenue),
             terminalPercent: percent(dailyReportInput.terminalRevenue, totalRevenue),
+            ...(dailyReportInput.kavappSales ? this.getKavappSalesMetrics(dailyReportInput.kavappSales) : {}),
         };
 
         return calculatedDailyReportFields;
+    }
+
+    private getKavappSalesMetrics(kavappSales: KavappDailySalesAnalytics) {
+        const totalChecks = kavappSales.summary?.totalChecks ?? 0;
+        const averageCheck = kavappSales.summary?.averageCheck ?? 0;
+        const totalItemsSold = kavappSales.summary?.totalItemsSold ?? 0;
+
+        return {
+            totalChecks,
+            averageCheck,
+            totalItemsSold,
+            itemsPerCheck: totalChecks > 0 ? round(totalItemsSold / totalChecks) : 0,
+        };
     }
 
     private getNetProfit(

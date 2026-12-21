@@ -61,6 +61,18 @@ export class DailyReport {
     @Prop()
     terminalPercent?: number;
 
+    @Prop()
+    totalChecks?: number;
+
+    @Prop()
+    averageCheck?: number;
+
+    @Prop()
+    totalItemsSold?: number;
+
+    @Prop()
+    itemsPerCheck?: number;
+
     @Prop({ type: Object })
     kavappSales?: KavappDailySalesAnalytics;
 }

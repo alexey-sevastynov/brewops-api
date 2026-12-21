@@ -11,4 +11,8 @@ export type DailyReportCalculated = Pick<
     | "writeOffPercent"
     | "cashPercent"
     | "terminalPercent"
+    | "totalChecks"
+    | "averageCheck"
+    | "totalItemsSold"
+    | "itemsPerCheck"
 >;
