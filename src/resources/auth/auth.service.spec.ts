@@ -43,13 +43,8 @@ function createService(invitations: InvitationRecord[]) {
         }),
         updateOne: jest.fn().mockResolvedValue({ acknowledged: true }),
     };
-    const coffeeShopAccessCollection = {
-        insertMany: jest.fn().mockResolvedValue([]),
-    };
     const db = {
-        collection: jest.fn((name: string) =>
-            name === "coffeeshopaccesses" ? coffeeShopAccessCollection : invitationsCollection,
-        ),
+        collection: jest.fn(() => invitationsCollection),
     };
     const user = {
         _id: new Types.ObjectId("64b7f0c2a1b2c3d4e5f60718"),
@@ -64,6 +59,7 @@ function createService(invitations: InvitationRecord[]) {
     const userModel = {
         db,
         create: jest.fn().mockResolvedValue(user),
+        findByIdAndDelete: jest.fn().mockResolvedValue(user),
     };
     const jwtService = {
         sign: jest.fn().mockReturnValue("signed-token"),
@@ -71,13 +67,13 @@ function createService(invitations: InvitationRecord[]) {
     const mailVerificationService = {
         sendVerificationEmail: jest.fn().mockResolvedValue("verification-token"),
     };
-    const workspace = { _id: new Types.ObjectId("64b7f0c2a1b2c3d4e5f60719") };
     const workspaceService = {
-        createWorkspace: jest.fn().mockResolvedValue(workspace),
+        createWorkspace: jest.fn(),
     };
     const workspaceMemberService = {
-        findByUserAndWorkspace: jest.fn().mockResolvedValue(null),
-        createMember: jest.fn().mockResolvedValue({ _id: new Types.ObjectId("64b7f0c2a1b2c3d4e5f60720") }),
+        findByUserId: jest.fn(),
+        findByUserAndWorkspace: jest.fn(),
+        createMember: jest.fn(),
     };
     const service = new AuthService(
         userModel as unknown as Model<User>,
@@ -91,12 +87,11 @@ function createService(invitations: InvitationRecord[]) {
         service,
         userModel,
         invitationsCollection,
-        coffeeShopAccessCollection,
         jwtService,
+        mailVerificationService,
         workspaceService,
         workspaceMemberService,
         user,
-        workspace,
     };
 }
 
@@ -125,20 +120,26 @@ describe("AuthService.signUp", () => {
         expect(userModel.create).not.toHaveBeenCalled();
     });
 
-    it("accepts a matching invitation and returns no auth token", async () => {
+    it("defers a matching invitation until the email is confirmed and returns no auth token", async () => {
         const workspaceId = new Types.ObjectId("64b7f0c2a1b2c3d4e5f60721");
+        const coffeeShopId = new Types.ObjectId("64b7f0c2a1b2c3d4e5f60723");
         const invitation: InvitationRecord = {
             _id: new Types.ObjectId("64b7f0c2a1b2c3d4e5f60722"),
             workspaceId,
             role: workspaceRoleKeys.custom,
-            permissions: [],
-            coffeeShopAccess: [],
+            permissions: ["coffeeShops:read"],
+            coffeeShopAccess: [{ coffeeShopId, permissions: ["coffeeShops:read"] }],
             email: "new.user@example.com",
             status: workspaceInvitationStatuses.pending,
         };
-        const { service, invitationsCollection, jwtService, workspaceMemberService, user } = createService([
-            invitation,
-        ]);
+        const {
+            service,
+            invitationsCollection,
+            jwtService,
+            mailVerificationService,
+            workspaceMemberService,
+            user,
+        } = createService([invitation]);
         invitationsCollection.findOne.mockResolvedValue(invitation);
 
         const response = await service.signUp(createSignUpDto({ invitationToken: "valid-token" }));
@@ -147,25 +148,36 @@ describe("AuthService.signUp", () => {
             userId: user.userId,
             userName: user.userName,
             isVerified: false,
-            workspaceId: workspaceId.toString(),
         });
         expect(response).not.toHaveProperty("token");
         expect(jwtService.sign).not.toHaveBeenCalled();
-        expect(workspaceMemberService.createMember).toHaveBeenCalledWith(
-            user._id.toString(),
-            workspaceId.toString(),
-            invitation.role,
-            invitation.permissions,
-        );
-        expect(invitationsCollection.updateOne).toHaveBeenCalledWith(
-            { _id: invitation._id },
-            { $set: { status: workspaceInvitationStatuses.accepted } },
-        );
+        expect(workspaceMemberService.createMember).not.toHaveBeenCalled();
+        expect(invitationsCollection.updateOne).not.toHaveBeenCalled();
+        expect(mailVerificationService.sendVerificationEmail).toHaveBeenCalledWith(user.email, user._id, [
+            {
+                workspaceId: workspaceId.toString(),
+                role: workspaceRoleKeys.custom,
+                permissions: ["coffeeShops:read"],
+                coffeeShopAccess: [
+                    {
+                        coffeeShopId: coffeeShopId.toString(),
+                        role: undefined,
+                        permissions: ["coffeeShops:read"],
+                    },
+                ],
+            },
+        ]);
     });
 
-    it("creates an own workspace without an invitation and returns no auth token", async () => {
-        const { service, jwtService, workspaceService, workspaceMemberService, user, workspace } =
-            createService([]);
+    it("does not create a workspace before the email is confirmed", async () => {
+        const {
+            service,
+            jwtService,
+            workspaceService,
+            workspaceMemberService,
+            user,
+            mailVerificationService,
+        } = createService([]);
 
         const response = await service.signUp(createSignUpDto());
 
@@ -173,17 +185,11 @@ describe("AuthService.signUp", () => {
             userId: user.userId,
             userName: user.userName,
             isVerified: false,
-            workspaceId: workspace._id.toString(),
         });
         expect(response).not.toHaveProperty("token");
         expect(jwtService.sign).not.toHaveBeenCalled();
-        expect(workspaceService.createWorkspace).toHaveBeenCalledWith({
-            name: `${user.userName}'s workspace`,
-        });
-        expect(workspaceMemberService.createMember).toHaveBeenCalledWith(
-            user._id.toString(),
-            workspace._id.toString(),
-            workspaceRoleKeys.owner,
-        );
+        expect(workspaceService.createWorkspace).not.toHaveBeenCalled();
+        expect(workspaceMemberService.createMember).not.toHaveBeenCalled();
+        expect(mailVerificationService.sendVerificationEmail).toHaveBeenCalledWith(user.email, user._id, []);
     });
 });

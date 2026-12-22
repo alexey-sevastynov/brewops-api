@@ -38,7 +38,7 @@ export class TableAnalysisController {
     }
 
     @Post("telegram")
-    @CheckPermission(resourceNames.aiAnalysis, permissionActions.read)
+    @CheckPermission(resourceNames.aiAnalysis, permissionActions.write)
     @ApiOperation({ summary: "Send an AI analysis result to the coffee shop Telegram chat" })
     @ApiResponse({ status: 201, description: "Sends the message and returns the number of chunks." })
     sendToTelegram(@Body() dto: SendTableAnalysisTelegramDto, @Req() request: TableAnalysisRequest) {

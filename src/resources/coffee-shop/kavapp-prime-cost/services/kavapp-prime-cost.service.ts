@@ -3,14 +3,8 @@ import { InjectModel } from "@nestjs/mongoose";
 import { Model } from "mongoose";
 import { KavappClient } from "../../../../integrations/kavapp/clients/kavapp.client";
 import { CoffeeShop } from "../../coffee-shop-schema";
-import { decrypt, isEncrypted } from "../../../../common/utils/crypto";
+import { decryptStoredSecret } from "../../../../common/utils/crypto";
 import type { KavappPrimeCostResponse } from "../../../../integrations/kavapp/types/prime-cost/kavapp-prime-cost-item";
-
-const decryptPassword = (raw?: string | null): string | undefined => {
-    if (!raw) return undefined;
-
-    return isEncrypted(raw) ? decrypt(raw) : raw;
-};
 
 @Injectable()
 export class KavappPrimeCostService {
@@ -30,7 +24,7 @@ export class KavappPrimeCostService {
 
         return {
             email: shop?.kavappEmail,
-            pass: decryptPassword(shop?.kavappPassword),
+            pass: decryptStoredSecret(shop?.kavappPassword),
             activePointId: pointId || shop?.kavappPointId,
         };
     }

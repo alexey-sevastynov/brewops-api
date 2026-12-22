@@ -21,6 +21,15 @@ interface UserDeletedNotificationData {
     workspacesCount: number;
 }
 
+function escapeHtml(value: string | number | undefined | null) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 export async function sendAdminUserCreatedNotification(data: UserCreatedNotificationData): Promise<void> {
     try {
         const adminEmail = getRequiredEnv(envKeys.nodeMailerUser);
@@ -33,11 +42,11 @@ export async function sendAdminUserCreatedNotification(data: UserCreatedNotifica
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
                     <h2 style="color: #10b981; margin-top: 0;">Новий користувач у системі BrewOps</h2>
                     <table style="width: 100%; border-collapse: collapse; margin-top: 16px;">
-                        <tr><td style="padding: 8px 0; color: #6b7280; width: 140px;">Email:</td><td style="padding: 8px 0; font-weight: bold; color: #111827;">${data.email}</td></tr>
-                        <tr><td style="padding: 8px 0; color: #6b7280;">Юзернейм:</td><td style="padding: 8px 0; color: #111827;">${data.userName}</td></tr>
-                        <tr><td style="padding: 8px 0; color: #6b7280;">Ім'я / Прізвище:</td><td style="padding: 8px 0; color: #111827;">${namePart}</td></tr>
-                        <tr><td style="padding: 8px 0; color: #6b7280;">Телефон:</td><td style="padding: 8px 0; color: #111827;">${data.phoneNumber || "Не вказано"}</td></tr>
-                        <tr><td style="padding: 8px 0; color: #6b7280;">ID користувача:</td><td style="padding: 8px 0; font-family: monospace; color: #4b5563;">${data.userId}</td></tr>
+                        <tr><td style="padding: 8px 0; color: #6b7280; width: 140px;">Email:</td><td style="padding: 8px 0; font-weight: bold; color: #111827;">${escapeHtml(data.email)}</td></tr>
+                        <tr><td style="padding: 8px 0; color: #6b7280;">Юзернейм:</td><td style="padding: 8px 0; color: #111827;">${escapeHtml(data.userName)}</td></tr>
+                        <tr><td style="padding: 8px 0; color: #6b7280;">Ім'я / Прізвище:</td><td style="padding: 8px 0; color: #111827;">${escapeHtml(namePart)}</td></tr>
+                        <tr><td style="padding: 8px 0; color: #6b7280;">Телефон:</td><td style="padding: 8px 0; color: #111827;">${escapeHtml(data.phoneNumber) || "Не вказано"}</td></tr>
+                        <tr><td style="padding: 8px 0; color: #6b7280;">ID користувача:</td><td style="padding: 8px 0; font-family: monospace; color: #4b5563;">${escapeHtml(data.userId)}</td></tr>
                     </table>
                     <p style="color: #9ca3af; font-size: 12px; margin-top: 24px; border-top: 1px solid #f3f4f6; padding-top: 12px;">
                         Це автоматичне системне сповіщення платформи BrewOps.
@@ -61,10 +70,10 @@ export async function sendAdminUserDeletedNotification(data: UserDeletedNotifica
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
                     <h2 style="color: #ef4444; margin-top: 0;">Користувача та всі пов'язані дані видалено</h2>
                     <table style="width: 100%; border-collapse: collapse; margin-top: 16px;">
-                        <tr><td style="padding: 8px 0; color: #6b7280; width: 140px;">Email:</td><td style="padding: 8px 0; font-weight: bold; color: #111827;">${data.email}</td></tr>
-                        <tr><td style="padding: 8px 0; color: #6b7280;">Юзернейм:</td><td style="padding: 8px 0; color: #111827;">${data.userName}</td></tr>
-                        <tr><td style="padding: 8px 0; color: #6b7280;">ID користувача:</td><td style="padding: 8px 0; font-family: monospace; color: #4b5563;">${data.userId}</td></tr>
-                        <tr><td style="padding: 8px 0; color: #6b7280;">Видалено воркспейсів:</td><td style="padding: 8px 0; color: #111827;">${data.workspacesCount}</td></tr>
+                        <tr><td style="padding: 8px 0; color: #6b7280; width: 140px;">Email:</td><td style="padding: 8px 0; font-weight: bold; color: #111827;">${escapeHtml(data.email)}</td></tr>
+                        <tr><td style="padding: 8px 0; color: #6b7280;">Юзернейм:</td><td style="padding: 8px 0; color: #111827;">${escapeHtml(data.userName)}</td></tr>
+                        <tr><td style="padding: 8px 0; color: #6b7280;">ID користувача:</td><td style="padding: 8px 0; font-family: monospace; color: #4b5563;">${escapeHtml(data.userId)}</td></tr>
+                        <tr><td style="padding: 8px 0; color: #6b7280;">Видалено воркспейсів:</td><td style="padding: 8px 0; color: #111827;">${escapeHtml(data.workspacesCount)}</td></tr>
                     </table>
                     <p style="color: #9ca3af; font-size: 12px; margin-top: 24px; border-top: 1px solid #f3f4f6; padding-top: 12px;">
                         Всі пов'язані кофейні, звіти, співробітники та піддокументи успішно очищено з бази даних.

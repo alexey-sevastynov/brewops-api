@@ -7,6 +7,7 @@ export const errorMessages = {
     invalidFormat: `{0} has an invalid format.`,
     invalidEmail: "Invalid email",
     invalidPassword: "Invalid password",
+    invalidCredentials: "Invalid email or password",
     fieldMustBeUnique: "{0} must be unique. Value '{1}' is already used.",
     invalidToken: "Invalid token",
     invalidInvitationToken: "Invitation token does not match this email.",

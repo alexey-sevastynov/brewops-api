@@ -1,4 +1,5 @@
 import { Body, Controller, Post, Res } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { type Response } from "express";
 import { MailVerificationService } from "./mail-verification.service";
 import { setCookie } from "../../common/utils/cookie/cookies";
@@ -13,6 +14,7 @@ export class MailVerificationController {
 
     @PublicRoute()
     @Post("confirm")
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
     async confirm(@Body() dto: ConfirmTokenDto, @Res() response: Response) {
         const isValid = await this.mailService.confirmToken(dto.token);
 

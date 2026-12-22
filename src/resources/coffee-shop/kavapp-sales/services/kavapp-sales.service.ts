@@ -6,14 +6,8 @@ import { KavappSalesMapper } from "../../../../integrations/kavapp/mappers/kavap
 import { KavappDailySalesAnalytics } from "../../../../integrations/kavapp/types/sales/kavapp-sales-analytics.types";
 import { KavappDailySalesRaw } from "../../../../integrations/kavapp/types/sales/kavapp-sales-raw.types";
 import { CoffeeShop } from "../../coffee-shop-schema";
-import { decrypt, isEncrypted } from "../../../../common/utils/crypto";
+import { decryptStoredSecret } from "../../../../common/utils/crypto";
 import { formatDateToIsoDate } from "../../../../common/utils/date/date";
-
-const decryptPassword = (raw?: string | null): string | undefined => {
-    if (!raw) return undefined;
-
-    return isEncrypted(raw) ? decrypt(raw) : raw;
-};
 
 @Injectable()
 export class KavappSalesService {
@@ -73,7 +67,7 @@ export class KavappSalesService {
             return null;
         }
 
-        const pass = decryptPassword(shop.kavappPassword);
+        const pass = decryptStoredSecret(shop.kavappPassword);
         if (!pass) return null;
 
         const activePointId = pointId || shop.kavappPointId;

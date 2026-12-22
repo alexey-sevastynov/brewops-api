@@ -54,3 +54,13 @@ export function isEncrypted(value: string): boolean {
     const parts = value.split(":");
     return parts.length === 3 && parts.every((p) => /^[0-9a-f]+$/i.test(p));
 }
+
+/**
+ * Decrypts a stored secret that may still be plain text (legacy values).
+ * Returns undefined for empty input.
+ */
+export function decryptStoredSecret(raw?: string | null): string | undefined {
+    if (!raw) return undefined;
+
+    return isEncrypted(raw) ? decrypt(raw) : raw;
+}

@@ -3,7 +3,7 @@ import { InjectModel } from "@nestjs/mongoose";
 import { addDays, startOfDay } from "date-fns";
 import mongoose, { Model } from "mongoose";
 import { getWorkspacePlanLimits } from "../../common/config/workspace-plan.config";
-import { encrypt } from "../../common/utils/crypto";
+import { encrypt, isEncrypted } from "../../common/utils/crypto";
 import { getEndOfDay, getStartOfDay } from "../../common/lib/date";
 import { round } from "../../common/lib/math";
 import { errorMessages } from "../../common/constants/error-messages";
@@ -66,6 +66,12 @@ interface ShopInventoryAuditRecord {
     validTo: Date;
 }
 
+/**
+ * The encrypted Kavapp password is a server-side secret: it is never returned
+ * to clients. Clients only send a new plain-text password when it changes.
+ */
+const coffeeShopPublicProjection = { kavappPassword: 0 };
+
 @Injectable()
 export class CoffeeShopService {
     constructor(
@@ -117,7 +123,11 @@ export class CoffeeShopService {
             return [];
         }
 
-        const shops = await this.coffeeShopModel.find({ $or: orConditions }).lean().exec();
+        const shops = await this.coffeeShopModel
+            .find({ $or: orConditions })
+            .select(coffeeShopPublicProjection)
+            .lean()
+            .exec();
 
         const uniqueWorkspaceIds = [...new Set(shops.map((s) => String(s.workspaceId)))];
         const [workspaces, owners, statsByShopId] = await Promise.all([
@@ -199,7 +209,7 @@ export class CoffeeShopService {
     }
 
     async findById(id: string) {
-        const shop = await this.coffeeShopModel.findById(id).exec();
+        const shop = await this.coffeeShopModel.findById(id).select(coffeeShopPublicProjection).exec();
 
         if (!shop) throw new NotFoundException(errorMessages.notFound.replace("{0}", CoffeeShop.name));
 
@@ -257,12 +267,18 @@ export class CoffeeShopService {
                 dto.isActive ?? true,
                 parsedEndDate instanceof Date ? parsedEndDate : undefined,
             ),
-            kavappPassword: dto.kavappPassword ? encrypt(dto.kavappPassword) : undefined,
         };
 
-        const shop = new this.coffeeShopModel(data);
+        const shop = new this.coffeeShopModel({
+            ...data,
+            kavappPassword: this.encryptNewPassword(dto.kavappPassword),
+        });
 
-        return shop.save();
+        const saved = await shop.save();
+        const result = saved.toObject();
+        delete result.kavappPassword;
+
+        return result;
     }
 
     async updateCoffeeShop(id: string, workspaceId: string, dto: UpdateCoffeeShopDto) {
@@ -293,7 +309,10 @@ export class CoffeeShopService {
 
         if (!updated) throw new NotFoundException(errorMessages.notFound.replace("{0}", CoffeeShop.name));
 
-        return updated;
+        const result = updated.toObject();
+        delete result.kavappPassword;
+
+        return result;
     }
 
     async deleteCoffeeShop(id: string) {
@@ -322,7 +341,7 @@ export class CoffeeShopService {
 
         const setFields: Record<string, unknown> = {
             ...restDto,
-            kavappPassword: dto.kavappPassword ? encrypt(dto.kavappPassword) : undefined,
+            kavappPassword: this.encryptNewPassword(dto.kavappPassword),
         };
         const unsetFields: Record<string, ""> = {};
 
@@ -350,6 +369,23 @@ export class CoffeeShopService {
         }
 
         return updateQuery;
+    }
+
+    /**
+     * Returns the ciphertext for a newly submitted Kavapp password, or `undefined`
+     * when nothing should be written. An empty value or a value that is already
+     * in our encrypted format (e.g. a stored ciphertext echoed back by an old
+     * client) must never be re-encrypted — otherwise the saved password turns
+     * into garbage and Kavapp authorization breaks.
+     */
+    private encryptNewPassword(password?: string) {
+        const trimmed = password?.trim();
+
+        if (!trimmed || isEncrypted(trimmed)) {
+            return undefined;
+        }
+
+        return encrypt(trimmed);
     }
 
     private async buildCoffeeShopStatsMap(

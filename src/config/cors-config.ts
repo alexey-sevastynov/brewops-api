@@ -42,11 +42,12 @@ export function serverlessCors(request: Request, response: Response, next: NextF
     next();
 }
 
-function isCorsOriginAllowed(origin: string) {
+export function isCorsOriginAllowed(origin: string) {
     try {
-        const url = new URL(origin);
+        // Parse first so malformed origins are rejected before any comparison.
+        new URL(origin);
 
-        return corsAllowedOrigins.includes(origin) || url.hostname.endsWith(".vercel.app");
+        return corsAllowedOrigins.includes(origin);
     } catch {
         return false;
     }

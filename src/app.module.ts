@@ -24,10 +24,12 @@ import { WorkspaceMemberModule } from "./resources/workspace-member/workspace-me
 import { CoffeeShopModule } from "./resources/coffee-shop/coffee-shop.module";
 import { CoffeeShopAccessModule } from "./resources/coffee-shop-access/coffee-shop-access.module";
 import { AiAnalysisModule } from "./resources/ai-analysis/ai-analysis.module";
+import { ThrottlerConfigModule } from "./common/security/throttler-config.module";
 
 @Module({
     imports: [
         ConfigModule.forRoot({ isGlobal: true }),
+        ThrottlerConfigModule,
         DatabaseModule,
         AiModule,
         TelegramModule,

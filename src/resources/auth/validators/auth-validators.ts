@@ -8,13 +8,13 @@ type UserWithObjectId = User & WithObjectId;
 
 export async function verifyUserCredentials(user: UserWithObjectId | null, password: string) {
     if (!user) {
-        throw new UnauthorizedException(errorMessages.invalidEmail);
+        throw new UnauthorizedException(errorMessages.invalidCredentials);
     }
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
-        throw new UnauthorizedException(errorMessages.invalidPassword);
+        throw new UnauthorizedException(errorMessages.invalidCredentials);
     }
 
     return user;

@@ -4,6 +4,7 @@ import { Model } from "mongoose";
 import { KavappClient } from "../../../../integrations/kavapp/clients/kavapp.client";
 import { errorMessages } from "../../../../common/constants/error-messages";
 import { CoffeeShop } from "../../coffee-shop-schema";
+import { decryptStoredSecret } from "../../../../common/utils/crypto";
 import { CreateInventoryAlertRuleDto } from "../dto/create-inventory-alert-rule.dto";
 import { UpdateInventoryAlertRuleDto } from "../dto/update-inventory-alert-rule.dto";
 import { InventoryAlertRule, InventoryAlertRuleDocument } from "../inventory-alert-rule-schema";
@@ -41,7 +42,7 @@ export class InventoryAlertRuleService {
 
         const shop = await this.coffeeShopModel.findById(coffeeShopId).exec();
         const email = shop?.kavappEmail;
-        const pass = shop?.kavappPassword;
+        const pass = decryptStoredSecret(shop?.kavappPassword);
 
         const catalog = await this.kavappClient.getCatalog(coffeeShopId, email, pass);
         const catalogItem = catalog.find(

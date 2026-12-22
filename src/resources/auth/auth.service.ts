@@ -8,21 +8,18 @@ import { createId } from "../../common/utils/id-generator";
 import { userStatusKeys } from "../../resources/user/enums/user-status-key";
 import { throwIfDuplicateKey } from "../../common/utils/mongo-errors";
 import { MailVerificationService } from "../../resources/mail-verification/mail-verification.service";
+import type { PendingInvitationData } from "../../resources/mail-verification/mail-verification-schema";
 import { WithObjectId } from "../../common/types/with-object-id";
 import { errorMessages } from "../../common/constants/error-messages";
 import { WorkspaceService } from "../../resources/workspace/workspace.service";
 import { WorkspaceMemberService } from "../../resources/workspace-member/workspace-member.service";
 import { workspaceInvitationStatuses } from "../../resources/workspace-member/enums/workspace-invitation-status";
-import {
-    workspaceRoleKeys,
-    type WorkspaceRoleKey,
-} from "../../resources/workspace-member/enums/workspace-role-key";
+import { type WorkspaceRoleKey } from "../../resources/workspace-member/enums/workspace-role-key";
 import { sendAdminUserCreatedNotification } from "../user/utils/user-email-notifications";
 import { SignUpDto } from "./dto/sign-up-dto";
 import { SignInDto } from "./dto/sign-in-dto";
 import { verifyUserCredentials } from "./validators/auth-validators";
 import { AuthResponse, SignUpResponse } from "./types/auth-response";
-import { withMandatoryReadPermissions } from "../../common/utils/permissions";
 
 interface PendingInvitationRecord {
     _id: mongoose.Types.ObjectId;
@@ -36,6 +33,19 @@ interface PendingInvitationRecord {
     }>;
     email: string;
     status: string;
+}
+
+function toPendingInvitationData(invitation: PendingInvitationRecord): PendingInvitationData {
+    return {
+        workspaceId: invitation.workspaceId.toString(),
+        role: invitation.role,
+        permissions: invitation.permissions || [],
+        coffeeShopAccess: (invitation.coffeeShopAccess || []).map((item) => ({
+            coffeeShopId: item.coffeeShopId.toString(),
+            role: item.role,
+            permissions: item.permissions || [],
+        })),
+    };
 }
 
 @Injectable()
@@ -97,64 +107,13 @@ export class AuthService {
         try {
             const user = await this.userModel.create(newUser);
 
-            let primaryWorkspaceId: string | undefined;
-
-            for (const invitation of pendingInvitations) {
-                const existingMember = await this.workspaceMemberService.findByUserAndWorkspace(
-                    user._id.toString(),
-                    invitation.workspaceId.toString(),
-                );
-
-                if (!existingMember) {
-                    const member = await this.workspaceMemberService.createMember(
-                        user._id.toString(),
-                        invitation.workspaceId.toString(),
-                        invitation.role,
-                        invitation.permissions,
-                    );
-
-                    if (invitation.coffeeShopAccess?.length) {
-                        await db.collection("coffeeshopaccesses").insertMany(
-                            invitation.coffeeShopAccess.map((item) => ({
-                                memberId: member._id,
-                                coffeeShopId: item.coffeeShopId,
-                                role: item.role || workspaceRoleKeys.custom,
-                                permissions: withMandatoryReadPermissions(item.permissions || []),
-                                createdAt: new Date(),
-                                updatedAt: new Date(),
-                            })),
-                        );
-                    }
-                }
-
-                await db
-                    .collection("workspaceinvitations")
-                    .updateOne(
-                        { _id: invitation._id },
-                        { $set: { status: workspaceInvitationStatuses.accepted } },
-                    );
-
-                if (!primaryWorkspaceId) {
-                    primaryWorkspaceId = invitation.workspaceId.toString();
-                }
-            }
-
-            // If no valid token invitation was found — create own workspace
-            if (!primaryWorkspaceId) {
-                const workspace = await this.workspaceService.createWorkspace({
-                    name: `${auth.userName}'s workspace`,
-                });
-
-                await this.workspaceMemberService.createMember(
-                    user._id.toString(),
-                    String(workspace._id),
-                    workspaceRoleKeys.owner,
-                );
-
-                primaryWorkspaceId = String(workspace._id);
-            }
-
-            await this.#sendVerificationOrFail(user.email, user._id);
+            // Invitations are only stored on the verification record and are
+            // applied after the email is confirmed (see MailVerificationService).
+            await this.#sendVerificationOrFail(
+                user.email,
+                user._id,
+                pendingInvitations.map(toPendingInvitationData),
+            );
 
             void sendAdminUserCreatedNotification({
                 email: user.email,
@@ -169,7 +128,6 @@ export class AuthService {
                 userId: user.userId,
                 userName: user.userName,
                 isVerified: user.isVerified,
-                workspaceId: primaryWorkspaceId,
             };
 
             return signUpResponse;
@@ -215,9 +173,13 @@ export class AuthService {
         return response;
     }
 
-    #sendVerificationOrFail = async (email: string, userId: WithObjectId) => {
+    #sendVerificationOrFail = async (
+        email: string,
+        userId: WithObjectId,
+        pendingInvitations?: PendingInvitationData[],
+    ) => {
         try {
-            await this.mailVerificationService.sendVerificationEmail(email, userId);
+            await this.mailVerificationService.sendVerificationEmail(email, userId, pendingInvitations);
         } catch {
             await this.userModel.findByIdAndDelete(userId);
 

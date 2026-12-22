@@ -13,13 +13,8 @@ import {
     KavappUsedIngredientItem,
 } from "../../../../integrations/kavapp/types/inventory/kavapp-used-ingredient";
 import { CoffeeShop } from "../../coffee-shop-schema";
-import { decrypt, isEncrypted } from "../../../../common/utils/crypto";
+import { decryptStoredSecret } from "../../../../common/utils/crypto";
 import { roundToPrecision } from "../../../../common/utils/number";
-
-const decryptPassword = (raw?: string | null): string | undefined => {
-    if (!raw) return undefined;
-    return isEncrypted(raw) ? decrypt(raw) : raw;
-};
 
 const normalizeItemName = (name: string): string =>
     name.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase("uk-UA");
@@ -141,7 +136,7 @@ export class KavappInventoryService {
 
         return {
             email: shop?.kavappEmail,
-            pass: decryptPassword(shop?.kavappPassword),
+            pass: decryptStoredSecret(shop?.kavappPassword),
             activePointId: pointId || shop?.kavappPointId,
         };
     }
