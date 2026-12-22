@@ -8,7 +8,12 @@ import { initializeSwagger } from "./swagger/setup";
 export async function initializeApp(adapter?: ExpressAdapter) {
     const app = await initNestAppWithAdapter(adapter);
 
-    app.useGlobalPipes(new ValidationPipe());
+    app.useGlobalPipes(
+        new ValidationPipe({
+            whitelist: true,
+            forbidNonWhitelisted: true,
+        }),
+    );
 
     if (isDev()) initializeSwagger(app);
 

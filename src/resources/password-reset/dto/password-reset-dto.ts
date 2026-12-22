@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsEmail, IsNotEmpty, IsStrongPassword } from "class-validator";
+import { IsEmail, IsNotEmpty, IsString, IsStrongPassword, MaxLength } from "class-validator";
 import { emailApiProps, newPasswordApiProps, tokenApiProps } from "../constants/password-reset-api-property";
 
 export class RequestResetDto {
@@ -10,7 +10,9 @@ export class RequestResetDto {
 
 export class ResetPasswordDto {
     @ApiProperty(tokenApiProps)
+    @IsString()
     @IsNotEmpty()
+    @MaxLength(1000)
     token: string;
 
     @ApiProperty(newPasswordApiProps)

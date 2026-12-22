@@ -1,92 +1,118 @@
-import { Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { InjectModel } from "@nestjs/mongoose";
-import { Model, Document } from "mongoose";
+import { Model } from "mongoose";
 import * as bcrypt from "bcryptjs";
 import { User } from "../../resources/user/user-schema";
+import { MailVerification } from "../../resources/mail-verification/mail-verification-schema";
 import { MailVerificationService } from "../../resources/mail-verification/mail-verification.service";
-import { errorMessages } from "../../common/constants/error-messages";
+import { mailVerificationTypes } from "../../resources/mail-verification/enums/mail-verification-type";
 import { PasswordActionResponse } from "./types/passport-action-response";
 
-interface JwtPayload {
+interface ResetTokenPayload {
     sub: string;
     email: string;
+    type: typeof mailVerificationTypes.passwordReset;
 }
+
+const genericRequestMessage = "If an account with this email exists, a password reset link has been sent.";
+const invalidTokenMessage = "The reset link is invalid or has expired. Please request a new one.";
+const successResetMessage = "Password updated successfully!";
 
 @Injectable()
 export class PasswordResetService {
+    private readonly logger = new Logger(PasswordResetService.name);
+
     constructor(
         private readonly jwtService: JwtService,
         private readonly mailVerificationService: MailVerificationService,
-        @InjectModel(User.name) private readonly userModel: Model<User & Document>,
+        @InjectModel(User.name) private readonly userModel: Model<User>,
+        @InjectModel(MailVerification.name) private readonly verificationModel: Model<MailVerification>,
     ) {}
 
-    verifyResetToken(token: string): JwtPayload {
+    async requestResetPassword(email: string): Promise<PasswordActionResponse> {
+        const normalizedEmail = email.toLowerCase().trim();
+
         try {
-            return this.jwtService.verify(token);
-        } catch {
-            throw new UnauthorizedException(errorMessages.invalidOrExpiredToken);
-        }
-    }
+            const user = await this.userModel.findOne({ email: normalizedEmail });
 
-    async requestResetPassword(email: string) {
-        try {
-            const { token, userId } = await this.generateResetToken(email);
-
-            await this.mailVerificationService.sendPasswordResetEmail(email, token, userId);
-
-            return this.createSuccessResponse("Password reset email sent!");
+            if (user) {
+                const token = this.signResetToken(String(user._id), user.email);
+                await this.mailVerificationService.sendPasswordResetEmail(user.email, token, user._id);
+            }
         } catch (error) {
-            if (error instanceof NotFoundException) {
-                return this.createFailureResponse(errorMessages.notFound.replace("{0}", User.name));
-            }
-
-            return this.createFailureResponse("Failed to send password reset email");
+            this.logger.error("Failed to process password reset request", error);
         }
+
+        // Always return the same response so the endpoint cannot be used to enumerate accounts.
+        return this.createSuccessResponse(genericRequestMessage);
     }
 
-    async confirmResetPassword(token: string, newPassword: string) {
-        try {
-            const payload = this.verifyResetToken(token);
-            const user = await this.userModel.findById(payload.sub);
+    async confirmResetPassword(token: string, newPassword: string): Promise<PasswordActionResponse> {
+        let payload: ResetTokenPayload;
 
-            if (!user) {
-                return this.createFailureResponse(errorMessages.notFound.replace("{0}", User.name));
+        try {
+            payload = this.verifyResetToken(token);
+        } catch {
+            return this.createFailureResponse(invalidTokenMessage);
+        }
+
+        if (payload.type !== mailVerificationTypes.passwordReset || !payload.sub) {
+            return this.createFailureResponse(invalidTokenMessage);
+        }
+
+        // Atomically consume the stored record so the token can be used only once.
+        const record = await this.verificationModel.findOneAndDelete({
+            token,
+            userId: payload.sub,
+            type: mailVerificationTypes.passwordReset,
+        });
+
+        if (!record) {
+            return this.createFailureResponse(invalidTokenMessage);
+        }
+
+        try {
+            const passwordHash = await bcrypt.hash(newPassword, 10);
+            const updated = await this.userModel.findByIdAndUpdate(payload.sub, { password: passwordHash });
+
+            if (!updated) {
+                return this.createFailureResponse(invalidTokenMessage);
             }
 
-            user.password = await bcrypt.hash(newPassword, 10);
-            await user.save();
+            return this.createSuccessResponse(successResetMessage);
+        } catch (error) {
+            this.logger.error("Failed to update password after reset confirmation", error);
 
-            return this.createSuccessResponse("Password updated successfully!");
-        } catch {
             return this.createFailureResponse("Failed to reset password");
         }
     }
 
-    private async generateResetToken(email: string) {
-        const user = await this.userModel.findOne({ email });
-        if (!user) throw new NotFoundException(errorMessages.notFound.replace("{0}", User.name));
-
-        const token = this.jwtService.sign({ sub: user._id, email: user.email }, { expiresIn: "15m" });
-
-        return { token, userId: user._id as string };
+    private verifyResetToken(token: string): ResetTokenPayload {
+        return this.jwtService.verify<ResetTokenPayload>(token);
     }
 
-    private createSuccessResponse(message: string) {
-        const successResponse: PasswordActionResponse = {
+    private signResetToken(userId: string, email: string) {
+        const payload: ResetTokenPayload = {
+            sub: userId,
+            email,
+            type: mailVerificationTypes.passwordReset,
+        };
+
+        return this.jwtService.sign(payload);
+    }
+
+    private createSuccessResponse(message: string): PasswordActionResponse {
+        return {
             success: true,
             notificationMessage: message,
         };
-
-        return successResponse;
     }
 
-    private createFailureResponse(message: string) {
-        const failureResponse: PasswordActionResponse = {
+    private createFailureResponse(message: string): PasswordActionResponse {
+        return {
             success: false,
             notificationMessage: message,
         };
-
-        return failureResponse;
     }
 }

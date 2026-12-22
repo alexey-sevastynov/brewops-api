@@ -1,15 +1,4 @@
-import {
-    Controller,
-    Get,
-    Post,
-    Patch,
-    Delete,
-    Body,
-    Param,
-    UsePipes,
-    ValidationPipe,
-    ForbiddenException,
-} from "@nestjs/common";
+import { Controller, Get, Post, Patch, Delete, Body, Param, ForbiddenException } from "@nestjs/common";
 import { IsEmail, IsArray, IsIn, IsString, IsOptional, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { WorkspaceMemberService } from "./workspace-member.service";
@@ -100,7 +89,6 @@ export class WorkspaceMemberController {
     }
 
     @Patch("members/:memberId")
-    @UsePipes(new ValidationPipe({ whitelist: true }))
     async updateMember(
         @Param("workspaceId") workspaceId: string,
         @Param("memberId") memberId: string,
@@ -162,7 +150,6 @@ export class WorkspaceMemberController {
     }
 
     @Post("invitations")
-    @UsePipes(new ValidationPipe({ whitelist: true }))
     async invite(
         @Param("workspaceId") workspaceId: string,
         @Body() dto: InviteUserDto,
@@ -187,7 +174,6 @@ export class WorkspaceMemberController {
     }
 
     @Patch("invitations/:invitationId")
-    @UsePipes(new ValidationPipe({ whitelist: true }))
     async updateInvitation(
         @Param("workspaceId") workspaceId: string,
         @Param("invitationId") invitationId: string,

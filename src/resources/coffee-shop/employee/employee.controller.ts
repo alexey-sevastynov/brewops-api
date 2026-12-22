@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Body, Param, UsePipes, ValidationPipe, Patch } from "@nestjs/common";
+import { Controller, Get, Post, Delete, Body, Param, Patch } from "@nestjs/common";
 import { EmployeeService } from "./employee.service";
 import { CreateEmployeeDto } from "./dto/create-employee-dto";
 import { UpdateEmployeeDto } from "./dto/update-employee-dto";
@@ -24,14 +24,12 @@ export class EmployeeController {
 
     @Post()
     @CheckPermission(resourceNames.employees, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     create(@Param("coffeeShopId") coffeeShopId: string, @Body() dto: CreateEmployeeDto) {
         return this.employeeService.createEmployee(dto, coffeeShopId);
     }
 
     @Patch(":id")
     @CheckPermission(resourceNames.employees, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     update(
         @Param("coffeeShopId") coffeeShopId: string,
         @Param("id") id: string,

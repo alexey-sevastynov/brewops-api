@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Get, Post, Patch, Delete, Body, Param } from "@nestjs/common";
 import { InventoryAlertRuleService } from "../services/inventory-alert-rule.service";
 import { CreateInventoryAlertRuleDto } from "../dto/create-inventory-alert-rule.dto";
 import { UpdateInventoryAlertRuleDto } from "../dto/update-inventory-alert-rule.dto";
@@ -24,14 +24,12 @@ export class InventoryAlertRuleController {
 
     @Post()
     @CheckPermission(resourceNames.kavapp, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     create(@Param("coffeeShopId") coffeeShopId: string, @Body() dto: CreateInventoryAlertRuleDto) {
         return this.service.createInventoryAlertRule(dto, coffeeShopId);
     }
 
     @Patch(":id")
     @CheckPermission(resourceNames.kavapp, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     update(
         @Param("coffeeShopId") coffeeShopId: string,
         @Param("id") id: string,

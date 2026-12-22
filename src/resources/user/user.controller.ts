@@ -1,15 +1,4 @@
-import {
-    Body,
-    Controller,
-    Delete,
-    Get,
-    Param,
-    Patch,
-    Post,
-    Put,
-    UsePipes,
-    ValidationPipe,
-} from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put } from "@nestjs/common";
 import { Roles } from "../../common/auth/decorators/roles.decorator";
 import { authorizedRoles } from "../../common/auth/constants/authorized-roles";
 import { UserService } from "./user.service";
@@ -31,7 +20,6 @@ export class UserController {
     }
 
     @Patch("me")
-    @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     updateProfile(@CurrentUser() user: AuthenticatedUser, @Body() dto: UpdateProfileDto) {
         return this.userService.updateProfile(user.mongoId, dto);
     }
@@ -57,21 +45,18 @@ export class UserController {
 
     @Roles(...authorizedRoles.adminOnly)
     @Post()
-    @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     create(@Body() user: CreateUserDto) {
         return this.userService.createUser(user);
     }
 
     @Roles(...authorizedRoles.adminOnly)
     @Put(":id")
-    @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     update(@Param("id") id: string, @Body() user: UpdateUserDto) {
         return this.userService.updateUser(id, user);
     }
 
     @Roles(...authorizedRoles.adminOnly)
     @Patch(":id")
-    @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     partialUpdate(@Param("id") id: string, @Body() user: PartialUpdateUserDto) {
         return this.userService.partialUpdateUser(id, user);
     }

@@ -1,15 +1,4 @@
-import {
-    Body,
-    Controller,
-    Get,
-    Post,
-    Patch,
-    Delete,
-    Param,
-    UsePipes,
-    ValidationPipe,
-    ForbiddenException,
-} from "@nestjs/common";
+import { Body, Controller, Get, Post, Patch, Delete, Param, ForbiddenException } from "@nestjs/common";
 import { CurrentUser } from "../../common/auth/decorators/current-user.decorator";
 import type { AuthenticatedUser } from "../../common/auth/types/authenticated-user";
 import { errorMessages } from "../../common/constants/error-messages";
@@ -42,7 +31,6 @@ export class CoffeeShopController {
     }
 
     @Post()
-    @UsePipes(new ValidationPipe())
     async create(@Body() dto: CreateCoffeeShopDto, @CurrentUser() user: AuthenticatedUser) {
         const ownedWorkspaceMember = await this.workspaceMemberService.findOwnedWorkspaceByUser(user.mongoId);
 
@@ -54,7 +42,6 @@ export class CoffeeShopController {
     }
 
     @Patch(":id")
-    @UsePipes(new ValidationPipe())
     async update(
         @Param("id") id: string,
         @Body() dto: UpdateCoffeeShopDto,

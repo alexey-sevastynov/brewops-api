@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { tasks } from "./constants/tasks";
 import { UpdateTaskDto } from "./dto/update-task-dto";
+import { PartialUpdateTaskDto } from "./dto/partial-update-task-dto";
 import { CreateTaskDto } from "./dto/create-task-dto";
 import { errorMessages } from "../../common/constants/error-messages";
 
@@ -42,7 +43,7 @@ export class TaskService {
         return task;
     }
 
-    partialUpdateTask(id: number, dto: Partial<UpdateTaskDto>) {
+    partialUpdateTask(id: number, dto: PartialUpdateTaskDto) {
         const task = this.findByIdTask(id);
 
         Object.assign(task, dto);

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Body, Param, UsePipes, ValidationPipe, Patch } from "@nestjs/common";
+import { Controller, Get, Post, Delete, Body, Param, Patch } from "@nestjs/common";
 import { OwnerWithdrawalService } from "./owner-withdrawal.service";
 import { CreateOwnerWithdrawalDto } from "./dto/create-owner-withdrawal-dto";
 import { UpdateOwnerWithdrawalDto } from "./dto/update-owner-withdrawal-dto";
@@ -24,14 +24,12 @@ export class OwnerWithdrawalController {
 
     @Post()
     @CheckPermission(resourceNames.ownerWithdrawals, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     create(@Param("coffeeShopId") coffeeShopId: string, @Body() dto: CreateOwnerWithdrawalDto) {
         return this.service.createOwnerWithdrawal(dto, coffeeShopId);
     }
 
     @Patch(":id")
     @CheckPermission(resourceNames.ownerWithdrawals, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     update(
         @Param("coffeeShopId") coffeeShopId: string,
         @Param("id") id: string,

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Body, Param, UsePipes, ValidationPipe, Patch } from "@nestjs/common";
+import { Controller, Get, Post, Delete, Body, Param, Patch } from "@nestjs/common";
 import { TelegramNotify } from "../../../infra/telegram/telegram.decorator";
 import { telegramActions } from "../../../infra/telegram/constants";
 import { ExpenseReportService } from "./expense-report.service";
@@ -27,7 +27,6 @@ export class ExpenseReportController {
 
     @Post()
     @CheckPermission(resourceNames.expenseReports, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     @TelegramNotify({
         resource: "ExpenseReport",
         action: telegramActions.create,
@@ -39,7 +38,6 @@ export class ExpenseReportController {
 
     @Patch(":id")
     @CheckPermission(resourceNames.expenseReports, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     @TelegramNotify({
         resource: "ExpenseReport",
         action: telegramActions.update,

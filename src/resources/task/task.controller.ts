@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put } from "@nestjs/
 import { TaskService } from "./task.service";
 import { CreateTaskDto } from "./dto/create-task-dto";
 import { UpdateTaskDto } from "./dto/update-task-dto";
+import { PartialUpdateTaskDto } from "./dto/partial-update-task-dto";
 import { parseNumber } from "../../common/utils/parse-number";
 
 @Controller("tasks")
@@ -33,7 +34,7 @@ export class TaskController {
     }
 
     @Patch(":id")
-    partialUpdate(@Param("id") id: string, @Body() dto: Partial<UpdateTaskDto>) {
+    partialUpdate(@Param("id") id: string, @Body() dto: PartialUpdateTaskDto) {
         const idAsNumber = parseNumber(id);
 
         return this.taskService.partialUpdateTask(idAsNumber, dto);

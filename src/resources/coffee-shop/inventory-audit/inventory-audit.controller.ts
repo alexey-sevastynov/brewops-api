@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Body, Param, UsePipes, ValidationPipe, Patch } from "@nestjs/common";
+import { Controller, Get, Post, Delete, Body, Param, Patch } from "@nestjs/common";
 import { InventoryAuditService } from "./inventory-audit.service";
 import { CreateInventoryAuditDto } from "./dto/create-inventory-audit-dto";
 import { UpdateInventoryAuditDto } from "./dto/update-inventory-audit-dto";
@@ -24,14 +24,12 @@ export class InventoryAuditController {
 
     @Post()
     @CheckPermission(resourceNames.inventoryAudits, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     create(@Param("coffeeShopId") coffeeShopId: string, @Body() dto: CreateInventoryAuditDto) {
         return this.service.createInventoryAudit(dto, coffeeShopId);
     }
 
     @Patch(":id")
     @CheckPermission(resourceNames.inventoryAudits, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     update(
         @Param("coffeeShopId") coffeeShopId: string,
         @Param("id") id: string,

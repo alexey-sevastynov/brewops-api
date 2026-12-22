@@ -9,6 +9,7 @@ import { resetPasswordEmailHtml, verificationEmailHtml } from "./constants/verif
 import { sendMail } from "./mail-service";
 import { getEnv } from "../../common/utils/infra/env-functions";
 import { envKeys } from "../../common/enums/infra/env-key";
+import { mailVerificationTypes } from "./enums/mail-verification-type";
 
 @Injectable()
 export class MailVerificationService {
@@ -19,10 +20,12 @@ export class MailVerificationService {
 
     async sendVerificationEmail(userEmail: string, userId: WithObjectId) {
         const token = createId();
+        const userIdString = userId._id.toHexString();
 
         await this.verificationModel.create({
-            userId,
+            userId: userIdString,
             token,
+            type: mailVerificationTypes.verification,
         });
 
         const verificationLink = `${getEnv(envKeys.frontendBaseUrl)}/auth/verify?token=${token}`;
@@ -36,15 +39,12 @@ export class MailVerificationService {
         return token;
     }
 
-    async sendPasswordResetEmail(userEmail: string, token: string, userId?: string) {
-        if (userId) {
-            await this.verificationModel.create({
-                userId,
-                token,
-                type: "password-reset",
-                createdAt: new Date(),
-            });
-        }
+    async sendPasswordResetEmail(userEmail: string, token: string, userId: WithObjectId) {
+        await this.verificationModel.create({
+            userId: userId._id.toHexString(),
+            token,
+            type: mailVerificationTypes.passwordReset,
+        });
 
         const resetLink = `${getEnv(envKeys.frontendBaseUrl)}/auth/reset-password?token=${token}`;
 
@@ -56,12 +56,14 @@ export class MailVerificationService {
     }
 
     async confirmToken(token: string) {
-        const record = await this.verificationModel.findOne({ token });
+        const record = await this.verificationModel.findOneAndDelete({
+            token,
+            type: mailVerificationTypes.verification,
+        });
 
         if (!record) return false;
 
         await this.userModel.findByIdAndUpdate(record.userId, { isVerified: true });
-        await this.verificationModel.deleteOne({ _id: record._id });
 
         return true;
     }

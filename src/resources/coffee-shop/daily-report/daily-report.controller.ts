@@ -1,16 +1,4 @@
-import {
-    Controller,
-    Get,
-    Post,
-    Delete,
-    Body,
-    Param,
-    Query,
-    UsePipes,
-    ValidationPipe,
-    Patch,
-    NotFoundException,
-} from "@nestjs/common";
+import { Controller, Get, Post, Delete, Body, Param, Query, Patch, NotFoundException } from "@nestjs/common";
 import { TelegramNotify } from "../../../infra/telegram/telegram.decorator";
 import { telegramActions } from "../../../infra/telegram/constants";
 import { CheckPermission } from "../../../resources/auth/decorators/check-permission.decorator";
@@ -51,7 +39,6 @@ export class DailyReportController {
 
     @Post()
     @CheckPermission(resourceNames.dailyReports, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     @TelegramNotify({
         resource: "DailyReport",
         action: telegramActions.create,
@@ -63,7 +50,6 @@ export class DailyReportController {
 
     @Patch(":id")
     @CheckPermission(resourceNames.dailyReports, permissionActions.write)
-    @UsePipes(new ValidationPipe())
     @TelegramNotify({
         resource: "DailyReport",
         action: telegramActions.update,

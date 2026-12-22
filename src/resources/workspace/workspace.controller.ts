@@ -7,8 +7,6 @@ import {
     Patch,
     Param,
     Post,
-    UsePipes,
-    ValidationPipe,
 } from "@nestjs/common";
 import { CurrentUser } from "../../common/auth/decorators/current-user.decorator";
 import type { AuthenticatedUser } from "../../common/auth/types/authenticated-user";
@@ -67,7 +65,6 @@ export class WorkspaceController {
     }
 
     @Post()
-    @UsePipes(new ValidationPipe())
     async create(
         @Body() dto: CreateWorkspaceDto,
         @CurrentUser() user: AuthenticatedUser,
@@ -115,7 +112,6 @@ export class WorkspaceController {
     }
 
     @Patch(":id")
-    @UsePipes(new ValidationPipe())
     async update(
         @Param("id") id: string,
         @Body() dto: UpdateWorkspaceDto,
@@ -141,7 +137,6 @@ export class WorkspaceController {
     }
 
     @Post(":id/change-plan")
-    @UsePipes(new ValidationPipe())
     async changePlan(
         @Param("id") id: string,
         @Body() dto: ChangeWorkspacePlanDto,
