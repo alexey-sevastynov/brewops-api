@@ -53,3 +53,4 @@ export const WorkspaceInvitationSchema = SchemaFactory.createForClass(WorkspaceI
 
 WorkspaceInvitationSchema.index({ email: 1 });
 WorkspaceInvitationSchema.index({ token: 1 }, { unique: true });
+WorkspaceInvitationSchema.index({ workspaceId: 1, status: 1 });

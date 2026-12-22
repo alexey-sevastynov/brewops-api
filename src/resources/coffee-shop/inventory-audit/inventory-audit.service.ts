@@ -14,7 +14,7 @@ export class InventoryAuditService {
     ) {}
 
     findAllInventoryAudit(coffeeShopId: string) {
-        return this.model.find({ coffeeShopId }).sort({ createdAt: -1 });
+        return this.model.find({ coffeeShopId }).sort({ createdAt: -1 }).lean<InventoryAudit[]>();
     }
 
     async findByIdInventoryAudit(id: string, coffeeShopId: string) {

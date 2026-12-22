@@ -77,7 +77,7 @@ export class WorkspaceMemberService {
     }
 
     findAllByUserId(userId: string) {
-        return this.workspaceMemberModel.find({ userId }).exec();
+        return this.workspaceMemberModel.find({ userId }).lean().exec();
     }
 
     findByUserAndWorkspace(userId: string, workspaceId: string) {

@@ -29,4 +29,5 @@ export class FacilityExpense {
 
 export const FacilityExpenseSchema = SchemaFactory.createForClass(FacilityExpense);
 
-FacilityExpenseSchema.index({ coffeeShopId: 1 });
+FacilityExpenseSchema.index({ coffeeShopId: 1, createdAt: -1 });
+FacilityExpenseSchema.index({ coffeeShopId: 1, period: 1 });

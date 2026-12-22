@@ -38,7 +38,10 @@ export class CoffeeShopAccessService {
     }
 
     findAllByMemberIds(memberIds: mongoose.Types.ObjectId[]) {
-        return this.accessModel.find({ memberId: { $in: memberIds } }).exec();
+        return this.accessModel
+            .find({ memberId: { $in: memberIds } })
+            .lean()
+            .exec();
     }
 
     async setMemberShopAccess(memberId: string, accessList: SetShopAccessItem[]) {

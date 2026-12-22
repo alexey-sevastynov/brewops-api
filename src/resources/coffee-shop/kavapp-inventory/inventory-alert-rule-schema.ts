@@ -38,3 +38,4 @@ export class InventoryAlertRule {
 export const InventoryAlertRuleSchema = SchemaFactory.createForClass(InventoryAlertRule);
 
 InventoryAlertRuleSchema.index({ coffeeShopId: 1, itemType: 1, kavappItemId: 1 }, { unique: true });
+InventoryAlertRuleSchema.index({ coffeeShopId: 1, itemType: 1, name: 1 });

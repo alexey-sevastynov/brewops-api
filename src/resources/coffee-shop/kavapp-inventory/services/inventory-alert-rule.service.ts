@@ -17,7 +17,11 @@ export class InventoryAlertRuleService {
     ) {}
 
     async findAllInventoryAlertRules(coffeeShopId: string) {
-        return this.model.find({ coffeeShopId }).sort({ itemType: 1, name: 1 }).exec();
+        return this.model
+            .find({ coffeeShopId })
+            .sort({ itemType: 1, name: 1 })
+            .lean<InventoryAlertRule[]>()
+            .exec();
     }
 
     findByIdInventoryAlertRule(id: string, coffeeShopId: string) {
@@ -80,7 +84,7 @@ export class InventoryAlertRuleService {
         return { deletedCount: result.deletedCount };
     }
 
-    async getInventoryAlertRules(coffeeShopId: string): Promise<InventoryAlertRuleDocument[]> {
-        return this.model.find({ coffeeShopId }).exec();
+    async getInventoryAlertRules(coffeeShopId: string): Promise<InventoryAlertRule[]> {
+        return this.model.find({ coffeeShopId }).lean<InventoryAlertRule[]>().exec();
     }
 }

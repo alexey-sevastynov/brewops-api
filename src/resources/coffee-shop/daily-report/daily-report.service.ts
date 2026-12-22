@@ -28,7 +28,11 @@ export class DailyReportService {
     ) {}
 
     findAllDailyReport(coffeeShopId: string) {
-        return this.dailyModel.find({ coffeeShopId }).sort({ date: -1 }).populate(dailyReportProps.employee);
+        return this.dailyModel
+            .find({ coffeeShopId })
+            .sort({ date: -1 })
+            .populate(dailyReportProps.employee)
+            .lean<DailyReport[]>();
     }
 
     async findByIdDailyReport(id: string, coffeeShopId: string) {

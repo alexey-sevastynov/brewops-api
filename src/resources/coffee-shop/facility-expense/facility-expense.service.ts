@@ -14,7 +14,7 @@ export class FacilityExpenseService {
     ) {}
 
     findAllFacilityExpense(coffeeShopId: string) {
-        return this.model.find({ coffeeShopId }).sort({ createdAt: -1 });
+        return this.model.find({ coffeeShopId }).sort({ createdAt: -1 }).lean<FacilityExpense[]>();
     }
 
     async findByIdFacilityExpense(id: string, coffeeShopId: string) {

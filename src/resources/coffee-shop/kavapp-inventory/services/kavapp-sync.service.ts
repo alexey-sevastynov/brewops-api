@@ -92,11 +92,20 @@ export class KavappSyncService {
         return { snapshot: saved, changedCount };
     }
 
-    async getLatestSnapshot(coffeeShopId: string): Promise<KavappInventorySnapshotDocument | null> {
-        return this.snapshotModel.findOne({ coffeeShopId }).sort({ syncDate: -1 }).exec();
+    async getLatestSnapshot(coffeeShopId: string): Promise<KavappInventory | null> {
+        return this.snapshotModel
+            .findOne({ coffeeShopId })
+            .sort({ syncDate: -1 })
+            .lean<KavappInventory>()
+            .exec();
     }
 
-    async getHistory(coffeeShopId: string, limit = 30): Promise<KavappInventorySnapshotDocument[]> {
-        return this.snapshotModel.find({ coffeeShopId }).sort({ syncDate: -1 }).limit(limit).exec();
+    async getHistory(coffeeShopId: string, limit = 30): Promise<KavappInventory[]> {
+        return this.snapshotModel
+            .find({ coffeeShopId })
+            .sort({ syncDate: -1 })
+            .limit(limit)
+            .lean<KavappInventory[]>()
+            .exec();
     }
 }

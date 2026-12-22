@@ -14,7 +14,10 @@ export class OwnerWithdrawalService {
     ) {}
 
     findAllOwnerWithdrawal(coffeeShopId: string) {
-        return this.model.find({ coffeeShopId }).sort({ withdrawalDate: -1, createdAt: -1 });
+        return this.model
+            .find({ coffeeShopId })
+            .sort({ withdrawalDate: -1, createdAt: -1 })
+            .lean<OwnerWithdrawal[]>();
     }
 
     async findByIdOwnerWithdrawal(id: string, coffeeShopId: string) {

@@ -15,7 +15,7 @@ export class ExpenseReport {
     @Prop({ required: true })
     amount!: number;
 
-    @Prop({ required: true, enum: expenseReportTypes })
+    @Prop({ required: true, type: String, enum: expenseReportTypes })
     type!: ExpenseReportType;
 
     @Prop()
@@ -36,4 +36,6 @@ export class ExpenseReport {
 
 export const ExpenseReportSchema = SchemaFactory.createForClass(ExpenseReport);
 
-ExpenseReportSchema.index({ coffeeShopId: 1 });
+ExpenseReportSchema.index({ coffeeShopId: 1, createdAt: -1 });
+ExpenseReportSchema.index({ coffeeShopId: 1, type: 1, date: 1 });
+ExpenseReportSchema.index({ coffeeShopId: 1, type: 1, validFrom: 1, validTo: 1 });

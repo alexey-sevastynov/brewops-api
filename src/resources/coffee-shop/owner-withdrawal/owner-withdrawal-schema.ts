@@ -20,4 +20,4 @@ export class OwnerWithdrawal {
 
 export const OwnerWithdrawalSchema = SchemaFactory.createForClass(OwnerWithdrawal);
 
-OwnerWithdrawalSchema.index({ coffeeShopId: 1 });
+OwnerWithdrawalSchema.index({ coffeeShopId: 1, withdrawalDate: -1, createdAt: -1 });

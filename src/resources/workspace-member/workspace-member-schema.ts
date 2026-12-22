@@ -22,3 +22,4 @@ export class WorkspaceMember {
 export const WorkspaceMemberSchema = SchemaFactory.createForClass(WorkspaceMember);
 
 WorkspaceMemberSchema.index({ userId: 1, workspaceId: 1 }, { unique: true });
+WorkspaceMemberSchema.index({ workspaceId: 1, role: 1 });

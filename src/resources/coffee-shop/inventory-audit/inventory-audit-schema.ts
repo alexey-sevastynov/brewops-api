@@ -34,4 +34,5 @@ export class InventoryAudit {
 
 export const InventoryAuditSchema = SchemaFactory.createForClass(InventoryAudit);
 
-InventoryAuditSchema.index({ coffeeShopId: 1 });
+InventoryAuditSchema.index({ coffeeShopId: 1, createdAt: -1 });
+InventoryAuditSchema.index({ coffeeShopId: 1, validFrom: 1, validTo: 1 });

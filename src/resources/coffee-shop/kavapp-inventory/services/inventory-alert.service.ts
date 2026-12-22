@@ -7,14 +7,14 @@ import { KavappInventoryResponse } from "../../../../integrations/kavapp/types/i
 import { kavappInventoryTypes } from "../../../../integrations/kavapp/constants/kavapp-inventory";
 import { isNumber, isString } from "../../../../common/utils/guards";
 import { formatNumber } from "../../../../common/utils/number";
-import { InventoryAlertRuleDocument } from "../inventory-alert-rule-schema";
+import type { InventoryAlertRule } from "../inventory-alert-rule-schema";
 import { InventoryAlertRuleService } from "./inventory-alert-rule.service";
 import { InventoryAlertState, inventoryAlertStates } from "../constants/alert-states";
 import { CoffeeShop } from "../../coffee-shop-schema";
 
 interface InventoryAlert {
     inventoryItem: KavappInventoryItem;
-    inventoryAlertRule?: InventoryAlertRuleDocument;
+    inventoryAlertRule?: InventoryAlertRule;
 }
 
 @Injectable()
@@ -93,10 +93,10 @@ export class InventoryAlertService {
 
     private findInventoryAlertRule(
         item: KavappInventoryItem,
-        byKey: Map<string, InventoryAlertRuleDocument>,
-        byName: Map<string, InventoryAlertRuleDocument>,
-    ): InventoryAlertRuleDocument | undefined {
-        const type = item.type as InventoryAlertRuleDocument["itemType"];
+        byKey: Map<string, InventoryAlertRule>,
+        byName: Map<string, InventoryAlertRule>,
+    ): InventoryAlertRule | undefined {
+        const type = item.type as InventoryAlertRule["itemType"];
         const ids = [item.itemid, item.id].filter((id): id is string => Boolean(id));
 
         for (const id of ids) {
@@ -124,7 +124,7 @@ export class InventoryAlertService {
         return isString(value) || isString(value) ? String(value) : "";
     }
 
-    private getState(quantity: number, inventoryAlertRule?: InventoryAlertRuleDocument) {
+    private getState(quantity: number, inventoryAlertRule?: InventoryAlertRule) {
         if (quantity < 0) return inventoryAlertStates.negative;
 
         return inventoryAlertRule && quantity <= inventoryAlertRule.threshold
@@ -136,7 +136,7 @@ export class InventoryAlertService {
         return `${type}:${id}`;
     }
 
-    private getItemUnit(item: KavappInventoryItem, rule?: InventoryAlertRuleDocument): string {
+    private getItemUnit(item: KavappInventoryItem, rule?: InventoryAlertRule): string {
         return (
             item.unitsName ??
             (item.units === "1" ? "шт." : item.units === "2" ? "г" : item.units || rule?.unit || "")

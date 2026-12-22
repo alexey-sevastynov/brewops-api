@@ -21,7 +21,7 @@ export class Employee implements WithObjectId {
     @Prop({ default: Date.now })
     employmentStartDate!: Date;
 
-    @Prop({ required: true, enum: employeePositionKeys })
+    @Prop({ required: true, type: String, enum: employeePositionKeys })
     position?: EmployeePositionKey;
 
     @Prop()

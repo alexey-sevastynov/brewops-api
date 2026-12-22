@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
-import { Model } from "mongoose";
+import { Model, Types, type FilterQuery } from "mongoose";
 import { getStartOfDay, getEndOfDay, getStartOfMonth, formatMonthLabel } from "../../../common/lib/date";
 import { percent, round } from "../../../common/lib/math";
 import { DailyReport, DailyReportDocument } from "../daily-report/daily-report-schema";
@@ -43,6 +43,55 @@ interface VisibleStatisticsResources {
     facilityExpenses: boolean;
 }
 
+interface AggregatedTotals {
+    totalAmount: number;
+    count: number;
+}
+
+type DailyExpenseSource = Pick<ExpenseReport, "title" | "description" | "amount">;
+type MonthlyExpenseSource = Pick<ExpenseReport, "title" | "description" | "amount" | "validFrom" | "validTo">;
+type InventoryAuditSource = Pick<
+    InventoryAudit,
+    "title" | "description" | "shortageAmount" | "surplusAmount" | "validFrom" | "validTo"
+>;
+
+interface ApportionedMonthlyExpense {
+    expense: MonthlyExpenseSource;
+    amount: number;
+    activeDays: number;
+}
+
+interface ApportionedInventoryAudit {
+    audit: InventoryAuditSource;
+    shortageAmount: number;
+    surplusAmount: number;
+    overlapDays: number;
+}
+
+const dailyReportStatisticsFields = [
+    "date",
+    "cashRevenue",
+    "terminalRevenue",
+    "employee",
+    "costOfGoods",
+    "productWriteOffs",
+    "employeeBonus",
+    "employeeTotalSalary",
+    "acquiringFee",
+    "totalRevenue",
+    "netProfit",
+    "salaryPercent",
+    "costPercent",
+    "writeOffPercent",
+    "cashPercent",
+    "terminalPercent",
+    "totalChecks",
+    "averageCheck",
+    "totalItemsSold",
+    "itemsPerCheck",
+    "kavappSales.summary",
+].join(" ");
+
 @Injectable()
 export class StatisticsService {
     constructor(
@@ -67,22 +116,29 @@ export class StatisticsService {
         const visibleResources = this.resolveVisibleResources(access);
         const startOfDay = getStartOfDay(dateRange.from);
         const endOfDay = getEndOfDay(dateRange.to);
-        const dailyReports = await this.getDailyReports(coffeeShopId, startOfDay, endOfDay);
-        const dailyExpenses = await this.getDailyExpenses(coffeeShopId, startOfDay, endOfDay);
-        const monthlyExpenses = await this.getMonthlyExpenses(coffeeShopId, startOfDay, endOfDay);
-        const inventoryAudits = await this.getInventoryAudits(coffeeShopId, startOfDay, endOfDay);
-        const selectedPeriodWithdrawals = visibleResources.ownerWithdrawals
-            ? await this.getOwnerWithdrawals(coffeeShopId, startOfDay, endOfDay)
-            : [];
-        const allTimeWithdrawals = visibleResources.ownerWithdrawals
-            ? await this.getAllTimeOwnerWithdrawals(coffeeShopId)
-            : [];
-        const exchangeRateInfo = visibleResources.ownerWithdrawals
-            ? await this.exchangeRateService.getUsdToUahRate()
-            : undefined;
-        const facilityExpenseSummary = visibleResources.facilityExpenses
-            ? await this.getFacilityExpenseSummary(coffeeShopId, startOfDay)
-            : undefined;
+        const [
+            dailyReports,
+            dailyExpenses,
+            monthlyExpenses,
+            inventoryAudits,
+            selectedPeriodWithdrawalTotals,
+            allTimeWithdrawalTotals,
+            exchangeRateInfo,
+            facilityExpenseSummary,
+        ] = await Promise.all([
+            this.getDailyReports(coffeeShopId, startOfDay, endOfDay),
+            this.getDailyExpenses(coffeeShopId, startOfDay, endOfDay),
+            this.getMonthlyExpenses(coffeeShopId, startOfDay, endOfDay),
+            this.getInventoryAudits(coffeeShopId, startOfDay, endOfDay),
+            visibleResources.ownerWithdrawals
+                ? this.getOwnerWithdrawalTotals(coffeeShopId, { $gte: startOfDay, $lte: endOfDay })
+                : undefined,
+            visibleResources.ownerWithdrawals ? this.getOwnerWithdrawalTotals(coffeeShopId) : undefined,
+            visibleResources.ownerWithdrawals ? this.exchangeRateService.getUsdToUahRate() : undefined,
+            visibleResources.facilityExpenses
+                ? this.getFacilityExpenseSummary(coffeeShopId, startOfDay)
+                : undefined,
+        ]);
 
         const coffeeShopStatistics = this.createCoffeeShopStatistics(
             startOfDay,
@@ -91,8 +147,8 @@ export class StatisticsService {
             dailyExpenses,
             monthlyExpenses,
             inventoryAudits,
-            selectedPeriodWithdrawals,
-            allTimeWithdrawals,
+            selectedPeriodWithdrawalTotals,
+            allTimeWithdrawalTotals,
             visibleResources,
             exchangeRateInfo,
             facilityExpenseSummary,
@@ -121,55 +177,80 @@ export class StatisticsService {
     private async getDailyReports(coffeeShopId: string, startOfDay: Date, endOfDay: Date) {
         const dailyReports = await this.dailyReportModel
             .find({ coffeeShopId, date: { $gte: startOfDay, $lte: endOfDay } })
-            .populate("employee");
+            .select(dailyReportStatisticsFields)
+            .populate({ path: "employee", select: "name" })
+            .lean<DailyReport[]>()
+            .exec();
 
         return dailyReports;
     }
 
     private async getDailyExpenses(coffeeShopId: string, startOfDay: Date, endOfDay: Date) {
-        const dailyExpenses = await this.expenseReportModel.find({
-            coffeeShopId,
-            type: expenseReportTypes.daily,
-            date: { $gte: startOfDay, $lte: endOfDay },
-        });
+        const dailyExpenses = await this.expenseReportModel
+            .find({
+                coffeeShopId,
+                type: expenseReportTypes.daily,
+                date: { $gte: startOfDay, $lte: endOfDay },
+            })
+            .select("title description amount")
+            .lean<DailyExpenseSource[]>()
+            .exec();
 
         return dailyExpenses;
     }
 
     private async getMonthlyExpenses(coffeeShopId: string, startOfDay: Date, endOfDay: Date) {
-        const monthlyExpenses = await this.expenseReportModel.find({
-            coffeeShopId,
-            type: expenseReportTypes.monthly,
-            validFrom: { $lte: endOfDay },
-            $or: [{ validTo: { $exists: false } }, { validTo: null }, { validTo: { $gte: startOfDay } }],
-        });
+        const monthlyExpenses = await this.expenseReportModel
+            .find({
+                coffeeShopId,
+                type: expenseReportTypes.monthly,
+                validFrom: { $lte: endOfDay },
+                $or: [{ validTo: { $exists: false } }, { validTo: null }, { validTo: { $gte: startOfDay } }],
+            })
+            .select("title description amount validFrom validTo")
+            .lean<MonthlyExpenseSource[]>()
+            .exec();
 
         return monthlyExpenses;
     }
 
     private async getInventoryAudits(coffeeShopId: string, startOfDay: Date, endOfDay: Date) {
-        const inventoryAudits = await this.inventoryAuditModel.find({
-            coffeeShopId,
-            validFrom: { $lte: endOfDay },
-            validTo: { $gte: startOfDay },
-        });
+        const inventoryAudits = await this.inventoryAuditModel
+            .find({
+                coffeeShopId,
+                validFrom: { $lte: endOfDay },
+                validTo: { $gte: startOfDay },
+            })
+            .select("title description shortageAmount surplusAmount validFrom validTo")
+            .lean<InventoryAuditSource[]>()
+            .exec();
 
         return inventoryAudits;
     }
 
-    private async getOwnerWithdrawals(coffeeShopId: string, startOfDay: Date, endOfDay: Date) {
-        const ownerWithdrawals = await this.ownerWithdrawalModel.find({
-            coffeeShopId,
-            withdrawalDate: { $gte: startOfDay, $lte: endOfDay },
-        });
+    private async getOwnerWithdrawalTotals(
+        coffeeShopId: string,
+        withdrawalDate?: { $gte: Date; $lte: Date },
+    ): Promise<AggregatedTotals> {
+        const match: FilterQuery<OwnerWithdrawal> = {
+            coffeeShopId: new Types.ObjectId(coffeeShopId),
+            ...(withdrawalDate ? { withdrawalDate } : {}),
+        };
+        const [aggregatedTotals] = await this.ownerWithdrawalModel.aggregate<AggregatedTotals>([
+            { $match: match },
+            {
+                $group: {
+                    _id: null,
+                    totalAmount: { $sum: { $ifNull: ["$amount", 0] } },
+                    count: { $sum: 1 },
+                },
+            },
+        ]);
 
-        return ownerWithdrawals;
-    }
-
-    private async getAllTimeOwnerWithdrawals(coffeeShopId: string) {
-        const ownerWithdrawals = await this.ownerWithdrawalModel.find({ coffeeShopId });
-
-        return ownerWithdrawals;
+        return {
+            totalAmount: aggregatedTotals?.totalAmount ?? 0,
+            count: aggregatedTotals?.count ?? 0,
+        };
     }
 
     private createStatisticsPercentages(
@@ -204,15 +285,13 @@ export class StatisticsService {
     }
 
     private createExpensesBreakdown(
-        startOfDay: Date,
-        endOfDay: Date,
-        dailyExpenses: ExpenseReport[],
-        monthlyExpenses: ExpenseReport[],
+        dailyExpenses: DailyExpenseSource[],
+        apportionedMonthlyExpenses: ApportionedMonthlyExpense[],
         totalDailyExpensesAmount: number,
         totalMonthlyExpensesAmount: number,
     ) {
         const dailyExpenseItems = this.buildDailyExpenseItems(dailyExpenses);
-        const monthlyExpenseItems = this.buildMonthlyExpenseItems(startOfDay, endOfDay, monthlyExpenses);
+        const monthlyExpenseItems = this.buildMonthlyExpenseItems(apportionedMonthlyExpenses);
 
         const expensesBreakdown: ExpensesBreakdown = {
             dailyExpenses: {
@@ -230,11 +309,20 @@ export class StatisticsService {
 
     private async getFacilityExpenseSummary(coffeeShopId: string, startOfDay: Date) {
         const period = getStartOfMonth(startOfDay);
-        const facilityExpenses = await this.facilityExpenseModel.find({ coffeeShopId, period });
+        const [aggregatedTotals] = await this.facilityExpenseModel.aggregate<AggregatedTotals>([
+            { $match: { coffeeShopId: new Types.ObjectId(coffeeShopId), period } },
+            {
+                $group: {
+                    _id: null,
+                    totalAmount: { $sum: { $ifNull: ["$amount", 0] } },
+                    count: { $sum: 1 },
+                },
+            },
+        ]);
 
         const targetAmount = 20175;
-        const collectedAmount = facilityExpenses.reduce((sum, item) => sum + item.amount, 0);
-        const operationsCount = facilityExpenses.length;
+        const collectedAmount = aggregatedTotals?.totalAmount ?? 0;
+        const operationsCount = aggregatedTotals?.count ?? 0;
 
         const progressPercentage = Math.min(100, percent(collectedAmount, targetAmount, 0));
         const isFullyCollected = collectedAmount >= targetAmount;
@@ -255,7 +343,7 @@ export class StatisticsService {
         return facilityExpenseSummary;
     }
 
-    private buildDailyExpenseItems(dailyExpenses: ExpenseReport[]): ExpenseBreakdownItem[] {
+    private buildDailyExpenseItems(dailyExpenses: DailyExpenseSource[]): ExpenseBreakdownItem[] {
         const grouped = new Map<
             string,
             { title: string; description?: string; amount: number; count: number }
@@ -288,21 +376,15 @@ export class StatisticsService {
     }
 
     private buildMonthlyExpenseItems(
-        startOfDay: Date,
-        endOfDay: Date,
-        monthlyExpenses: ExpenseReport[],
+        apportionedMonthlyExpenses: ApportionedMonthlyExpense[],
     ): ExpenseBreakdownItem[] {
-        return monthlyExpenses.map((expense) => {
-            const { amount, activeDays } = calculateMonthlyExpenseApportioned(startOfDay, endOfDay, expense);
-
-            return {
-                title: expense.title,
-                amount: round(amount),
-                description: expense.description,
-                type: expenseReportTypes.monthly,
-                count: activeDays,
-            };
-        });
+        return apportionedMonthlyExpenses.map(({ expense, amount, activeDays }) => ({
+            title: expense.title,
+            amount: round(amount),
+            description: expense.description,
+            type: expenseReportTypes.monthly,
+            count: activeDays,
+        }));
     }
 
     private aggregateDailyReports(dailyReports: DailyReport[]) {
@@ -421,32 +503,33 @@ export class StatisticsService {
         };
     }
 
-    private calculateMonthlyExpensesApportioned(
+    private apportionMonthlyExpenses(
         startOfDay: Date,
         endOfDay: Date,
-        monthlyExpenses: ExpenseReport[],
-    ) {
-        let totalMonthlyExpensesAmount = 0;
-
-        for (const expense of monthlyExpenses) {
-            const { amount } = calculateMonthlyExpenseApportioned(startOfDay, endOfDay, expense);
-            totalMonthlyExpensesAmount += amount;
-        }
-
-        return totalMonthlyExpensesAmount;
+        monthlyExpenses: MonthlyExpenseSource[],
+    ): ApportionedMonthlyExpense[] {
+        return monthlyExpenses.map((expense) => ({
+            expense,
+            ...calculateMonthlyExpenseApportioned(startOfDay, endOfDay, expense),
+        }));
     }
 
-    private createInventoryAuditTotals(
+    private apportionInventoryAudits(
         startOfDay: Date,
         endOfDay: Date,
-        inventoryAudits: InventoryAudit[],
-    ): InventoryAuditTotals {
+        inventoryAudits: InventoryAuditSource[],
+    ): ApportionedInventoryAudit[] {
+        return inventoryAudits.map((audit) => ({
+            audit,
+            ...calculateInventoryAuditApportioned(startOfDay, endOfDay, audit),
+        }));
+    }
+
+    private createInventoryAuditTotals(apportionedAudits: ApportionedInventoryAudit[]): InventoryAuditTotals {
         let totalShortageAmount = 0;
         let totalSurplusAmount = 0;
 
-        for (const inventoryAudit of inventoryAudits) {
-            const apportionedAudit = calculateInventoryAuditApportioned(startOfDay, endOfDay, inventoryAudit);
-
+        for (const apportionedAudit of apportionedAudits) {
             totalShortageAmount += apportionedAudit.shortageAmount;
             totalSurplusAmount += apportionedAudit.surplusAmount;
         }
@@ -454,21 +537,11 @@ export class StatisticsService {
         const inventoryAuditTotals: InventoryAuditTotals = {
             shortage: {
                 totalAmount: round(totalShortageAmount),
-                items: this.buildInventoryAuditItems(
-                    startOfDay,
-                    endOfDay,
-                    inventoryAudits,
-                    inventoryAuditTypes.shortage,
-                ),
+                items: this.buildInventoryAuditItems(apportionedAudits, inventoryAuditTypes.shortage),
             },
             surplus: {
                 totalAmount: round(totalSurplusAmount),
-                items: this.buildInventoryAuditItems(
-                    startOfDay,
-                    endOfDay,
-                    inventoryAudits,
-                    inventoryAuditTypes.surplus,
-                ),
+                items: this.buildInventoryAuditItems(apportionedAudits, inventoryAuditTypes.surplus),
             },
             inventoryAuditAdjustmentAmount: round(totalSurplusAmount - totalShortageAmount),
         };
@@ -477,27 +550,21 @@ export class StatisticsService {
     }
 
     private buildInventoryAuditItems(
-        startOfDay: Date,
-        endOfDay: Date,
-        inventoryAudits: InventoryAudit[],
+        apportionedAudits: ApportionedInventoryAudit[],
         type: InventoryAuditType,
     ): InventoryAuditBreakdownItem[] {
         const inventoryAuditBreakdownItems: InventoryAuditBreakdownItem[] = [];
 
-        for (const audit of inventoryAudits) {
-            const apportionedAudit = calculateInventoryAuditApportioned(startOfDay, endOfDay, audit);
-            const periodAmount =
-                type === inventoryAuditTypes.shortage
-                    ? apportionedAudit.shortageAmount
-                    : apportionedAudit.surplusAmount;
+        for (const { audit, shortageAmount, surplusAmount, overlapDays } of apportionedAudits) {
+            const periodAmount = type === inventoryAuditTypes.shortage ? shortageAmount : surplusAmount;
 
-            if (periodAmount <= 0 || apportionedAudit.overlapDays <= 0) continue;
+            if (periodAmount <= 0 || overlapDays <= 0) continue;
 
             inventoryAuditBreakdownItems.push({
                 productTitle: audit.title,
                 periodAmount: round(periodAmount),
                 description: audit.description,
-                activeDays: apportionedAudit.overlapDays,
+                activeDays: overlapDays,
             });
         }
 
@@ -505,38 +572,26 @@ export class StatisticsService {
     }
 
     private createOwnerWithdrawalSummary(
-        selectedPeriodWithdrawals: OwnerWithdrawal[],
-        allTimeWithdrawals: OwnerWithdrawal[],
+        selectedPeriodTotals: AggregatedTotals,
+        allTimeTotals: AggregatedTotals,
         exchangeRateInfo: ExchangeRateResult,
     ) {
         const rate = exchangeRateInfo.rate;
-
-        let selectedPeriodUah = 0;
-
-        for (const selectedPeriodWithdrawal of selectedPeriodWithdrawals) {
-            selectedPeriodUah += selectedPeriodWithdrawal.amount ?? 0;
-        }
-        const selectedPeriodRoundedUah = round(selectedPeriodUah);
-        const selectedPeriodRoundedUsd = rate > 0 ? round(selectedPeriodUah / rate) : 0;
-
-        let allTimeUah = 0;
-
-        for (const allTimeWithdrawal of allTimeWithdrawals) {
-            allTimeUah += allTimeWithdrawal.amount ?? 0;
-        }
-        const allTimeRoundedUah = round(allTimeUah);
-        const allTimeRoundedUsd = rate > 0 ? round(allTimeUah / rate) : 0;
+        const selectedPeriodRoundedUah = round(selectedPeriodTotals.totalAmount);
+        const selectedPeriodRoundedUsd = rate > 0 ? round(selectedPeriodTotals.totalAmount / rate) : 0;
+        const allTimeRoundedUah = round(allTimeTotals.totalAmount);
+        const allTimeRoundedUsd = rate > 0 ? round(allTimeTotals.totalAmount / rate) : 0;
 
         const ownerWithdrawalSummary: OwnerWithdrawalSummary = {
             selectedPeriod: {
                 totalAmountUah: selectedPeriodRoundedUah,
                 totalAmountUsd: selectedPeriodRoundedUsd,
-                count: selectedPeriodWithdrawals.length,
+                count: selectedPeriodTotals.count,
             },
             allTime: {
                 totalAmountUah: allTimeRoundedUah,
                 totalAmountUsd: allTimeRoundedUsd,
-                count: allTimeWithdrawals.length,
+                count: allTimeTotals.count,
             },
             exchangeRate: round(rate, 2),
             rateUpdatedAt: exchangeRateInfo.updatedAt,
@@ -647,28 +702,32 @@ export class StatisticsService {
         startOfDay: Date,
         endOfDay: Date,
         dailyReports: DailyReport[],
-        dailyExpenses: ExpenseReport[],
-        monthlyExpenses: ExpenseReport[],
-        inventoryAudits: InventoryAudit[],
-        selectedPeriodWithdrawals: OwnerWithdrawal[],
-        allTimeWithdrawals: OwnerWithdrawal[],
+        dailyExpenses: DailyExpenseSource[],
+        monthlyExpenses: MonthlyExpenseSource[],
+        inventoryAudits: InventoryAuditSource[],
+        selectedPeriodWithdrawalTotals: AggregatedTotals | undefined,
+        allTimeWithdrawalTotals: AggregatedTotals | undefined,
         visibleResources: VisibleStatisticsResources,
         exchangeRateInfo?: ExchangeRateResult,
         facilityExpenseSummary?: FacilityExpenseSummary,
     ) {
         const aggregatedDaily = this.aggregateDailyReports(dailyReports);
-        let totalDailyExpensesAmount = 0;
-
-        for (const expense of dailyExpenses) {
-            totalDailyExpensesAmount += expense.amount;
-        }
-
-        const totalMonthlyExpensesAmount = this.calculateMonthlyExpensesApportioned(
+        const totalDailyExpensesAmount = dailyExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+        const apportionedMonthlyExpenses = this.apportionMonthlyExpenses(
             startOfDay,
             endOfDay,
             monthlyExpenses,
         );
-        const inventoryAuditTotals = this.createInventoryAuditTotals(startOfDay, endOfDay, inventoryAudits);
+        const totalMonthlyExpensesAmount = apportionedMonthlyExpenses.reduce(
+            (sum, item) => sum + item.amount,
+            0,
+        );
+        const apportionedInventoryAudits = this.apportionInventoryAudits(
+            startOfDay,
+            endOfDay,
+            inventoryAudits,
+        );
+        const inventoryAuditTotals = this.createInventoryAuditTotals(apportionedInventoryAudits);
 
         const totalExpensesAmount = totalDailyExpensesAmount + totalMonthlyExpensesAmount;
 
@@ -685,6 +744,18 @@ export class StatisticsService {
             0,
         );
 
+        const ownerWithdrawals =
+            visibleResources.ownerWithdrawals &&
+            exchangeRateInfo &&
+            selectedPeriodWithdrawalTotals &&
+            allTimeWithdrawalTotals
+                ? this.createOwnerWithdrawalSummary(
+                      selectedPeriodWithdrawalTotals,
+                      allTimeWithdrawalTotals,
+                      exchangeRateInfo,
+                  )
+                : undefined;
+
         const coffeeShopStatistics: CoffeeShopStatistics = {
             period: { from: startOfDay, to: endOfDay },
             totalDays,
@@ -699,10 +770,8 @@ export class StatisticsService {
             ...(visibleResources.inventoryAudits && { inventoryAuditTotals }),
             ...(visibleResources.expenseReports && {
                 expensesBreakdown: this.createExpensesBreakdown(
-                    startOfDay,
-                    endOfDay,
                     dailyExpenses,
-                    monthlyExpenses,
+                    apportionedMonthlyExpenses,
                     totalDailyExpensesAmount,
                     totalMonthlyExpensesAmount,
                 ),
@@ -726,14 +795,7 @@ export class StatisticsService {
                 visibleResources.inventoryAudits,
             ),
             employees: Object.values(aggregatedDaily.employeeStats),
-            ...(visibleResources.ownerWithdrawals &&
-                exchangeRateInfo && {
-                    ownerWithdrawals: this.createOwnerWithdrawalSummary(
-                        selectedPeriodWithdrawals,
-                        allTimeWithdrawals,
-                        exchangeRateInfo,
-                    ),
-                }),
+            ...(ownerWithdrawals && { ownerWithdrawals }),
             ...(visibleResources.facilityExpenses &&
                 facilityExpenseSummary && {
                     facilityExpense: facilityExpenseSummary,

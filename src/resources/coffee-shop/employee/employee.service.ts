@@ -27,7 +27,7 @@ export class EmployeeService {
     constructor(@InjectModel(Employee.name) private readonly employeeModel: Model<EmployeeDocument>) {}
 
     async findEmployee(coffeeShopId: string) {
-        const employees = await this.employeeModel.find({ coffeeShopId }).exec();
+        const employees = await this.employeeModel.find({ coffeeShopId }).lean<Employee[]>().exec();
 
         await this.syncEmployeesActiveStatus(employees);
 
@@ -35,7 +35,7 @@ export class EmployeeService {
     }
 
     async findByIdEmployee(id: string, coffeeShopId: string) {
-        const employee = await this.employeeModel.findOne({ _id: id, coffeeShopId }).exec();
+        const employee = await this.employeeModel.findOne({ _id: id, coffeeShopId }).lean<Employee>().exec();
 
         if (!employee) throw new NotFoundException(errorMessages.notFound.replace("{0}", Employee.name));
 
@@ -118,7 +118,7 @@ export class EmployeeService {
         return updateQuery;
     }
 
-    private async syncEmployeesActiveStatus(employees: EmployeeDocument[]) {
+    private async syncEmployeesActiveStatus(employees: Employee[]) {
         const referenceDate = new Date();
         const idsToActivate: Types.ObjectId[] = [];
         const idsToDeactivate: Types.ObjectId[] = [];
