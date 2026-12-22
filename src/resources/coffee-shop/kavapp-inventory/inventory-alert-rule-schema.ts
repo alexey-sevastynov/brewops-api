@@ -13,7 +13,7 @@ export class InventoryAlertRule {
     createdAt?: Date;
     updatedAt?: Date;
 
-    @Prop({ required: true, enum: kavappInventoryItemTypes })
+    @Prop({ required: true, type: String, enum: kavappInventoryItemTypes })
     itemType!: KavappInventoryItemType;
 
     @Prop({ required: true })
