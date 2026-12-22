@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import mongoose, { Model } from "mongoose";
 import * as bcrypt from "bcryptjs";
@@ -21,8 +21,22 @@ import { sendAdminUserCreatedNotification } from "../user/utils/user-email-notif
 import { SignUpDto } from "./dto/sign-up-dto";
 import { SignInDto } from "./dto/sign-in-dto";
 import { verifyUserCredentials } from "./validators/auth-validators";
-import { AuthResponse } from "./types/auth-response";
+import { AuthResponse, SignUpResponse } from "./types/auth-response";
 import { withMandatoryReadPermissions } from "../../common/utils/permissions";
+
+interface PendingInvitationRecord {
+    _id: mongoose.Types.ObjectId;
+    workspaceId: mongoose.Types.ObjectId;
+    role: WorkspaceRoleKey;
+    permissions: string[];
+    coffeeShopAccess?: Array<{
+        coffeeShopId: mongoose.Types.ObjectId;
+        role?: string;
+        permissions: string[];
+    }>;
+    email: string;
+    status: string;
+}
 
 @Injectable()
 export class AuthService {
@@ -35,8 +49,38 @@ export class AuthService {
     ) {}
 
     async signUp(auth: SignUpDto) {
-        const hashedPassword = await bcrypt.hash(auth.password, 10);
         const emailNormalized = auth.email.toLowerCase().trim();
+        const db = this.userModel.db;
+        const invitationFilter: Record<string, unknown> = {
+            email: emailNormalized,
+            status: workspaceInvitationStatuses.pending,
+        };
+
+        if (auth.invitationToken) {
+            const tokenInvitation = await db
+                .collection<PendingInvitationRecord>("workspaceinvitations")
+                .findOne({
+                    token: auth.invitationToken,
+                    status: workspaceInvitationStatuses.pending,
+                });
+
+            if (!tokenInvitation) {
+                throw new BadRequestException(errorMessages.invalidOrExpiredToken);
+            }
+
+            if (String(tokenInvitation.email).toLowerCase().trim() !== emailNormalized) {
+                throw new ForbiddenException(errorMessages.invalidInvitationToken);
+            }
+
+            invitationFilter.token = auth.invitationToken;
+        }
+
+        const pendingInvitations = await db
+            .collection<PendingInvitationRecord>("workspaceinvitations")
+            .find(invitationFilter)
+            .toArray();
+
+        const hashedPassword = await bcrypt.hash(auth.password, 10);
 
         const newUser = {
             userId: createId(),
@@ -52,37 +96,8 @@ export class AuthService {
 
         try {
             const user = await this.userModel.create(newUser);
-            const db = this.userModel.db;
 
             let primaryWorkspaceId: string | undefined;
-
-            const invitationOrFilters: Array<Record<string, unknown>> = [
-                { email: emailNormalized, status: workspaceInvitationStatuses.pending },
-            ];
-
-            if (auth.invitationToken) {
-                invitationOrFilters.unshift({
-                    token: auth.invitationToken,
-                    status: workspaceInvitationStatuses.pending,
-                });
-            }
-
-            const pendingInvitations = await db
-                .collection<{
-                    _id: mongoose.Types.ObjectId;
-                    workspaceId: mongoose.Types.ObjectId;
-                    role: WorkspaceRoleKey;
-                    permissions: string[];
-                    coffeeShopAccess?: Array<{
-                        coffeeShopId: mongoose.Types.ObjectId;
-                        role?: string;
-                        permissions: string[];
-                    }>;
-                    email: string;
-                    status: string;
-                }>("workspaceinvitations")
-                .find({ $or: invitationOrFilters })
-                .toArray();
 
             for (const invitation of pendingInvitations) {
                 const existingMember = await this.workspaceMemberService.findByUserAndWorkspace(
@@ -150,22 +165,23 @@ export class AuthService {
                 phoneNumber: user.phoneNumber,
             });
 
-            const authResponse = this.#createAuthResponse(
-                user._id,
-                user.userId,
-                user.userName,
-                user.isVerified,
-                primaryWorkspaceId,
-            );
+            const signUpResponse: SignUpResponse = {
+                userId: user.userId,
+                userName: user.userName,
+                isVerified: user.isVerified,
+                workspaceId: primaryWorkspaceId,
+            };
 
-            return authResponse;
+            return signUpResponse;
         } catch (error) {
             throwIfDuplicateKey(error);
         }
     }
 
     async signIn(auth: SignInDto) {
-        const findOneUser = await this.userModel.findOne({ email: auth.email.toLowerCase().trim() });
+        const findOneUser = await this.userModel
+            .findOne({ email: auth.email.toLowerCase().trim() })
+            .select("+password");
         const user = await verifyUserCredentials(findOneUser, auth.password);
 
         if (!user.isVerified) {

@@ -9,7 +9,8 @@ import { errorMessages } from "../../common/constants/error-messages";
 import { workspaceRoleKeys } from "../workspace-member/enums/workspace-role-key";
 import { User } from "./user-schema";
 import { CreateUserDto } from "./dto/create-user-dto";
-import { UpdateUserDto } from "./dto/update-user-dto";
+import { PartialUpdateUserDto, UpdateUserDto } from "./dto/update-user-dto";
+import { UpdateProfileDto } from "./dto/update-profile-dto";
 import { ensureUserExists, validateUserForCreate, validateUserForUpdate } from "./validators/user-validator";
 import {
     sendAdminUserCreatedNotification,
@@ -33,7 +34,7 @@ export class UserService {
     constructor(@InjectModel(User.name) private readonly userModel: Model<User>) {}
 
     findAllUser() {
-        return this.userModel.find().exec();
+        return this.userModel.find().select("-password").lean().exec();
     }
 
     async findByIdUser(id: string) {
@@ -61,7 +62,7 @@ export class UserService {
             phoneNumber: createdUser.phoneNumber,
         });
 
-        return createdUser;
+        return this.userModel.findById(createdUser._id).select("-password").lean().exec();
     }
 
     async updateUser(id: string, user: UpdateUserDto) {
@@ -74,10 +75,10 @@ export class UserService {
             updatedData.password = await bcrypt.hash(user.password, 10);
         }
 
-        return this.userModel.findByIdAndUpdate(id, updatedData, { new: true }).exec();
+        return this.userModel.findByIdAndUpdate(id, updatedData, { new: true }).select("-password").exec();
     }
 
-    async partialUpdateUser(id: string, user: Partial<UpdateUserDto>) {
+    async partialUpdateUser(id: string, user: PartialUpdateUserDto) {
         validateMongoId(id, User.name);
         await ensureUserExists(this.userModel, id);
         await validateUserForUpdate(this.userModel, id, user);
@@ -87,7 +88,7 @@ export class UserService {
             updatedData.password = await bcrypt.hash(user.password, 10);
         }
 
-        return this.userModel.findByIdAndUpdate(id, updatedData, { new: true }).exec();
+        return this.userModel.findByIdAndUpdate(id, updatedData, { new: true }).select("-password").exec();
     }
 
     async deleteUser(idOrEmail: string) {
@@ -103,7 +104,7 @@ export class UserService {
         return { deletedCount: users.length };
     }
 
-    async updateProfile(userId: string, dto: Partial<UpdateUserDto>) {
+    async updateProfile(userId: string, dto: UpdateProfileDto) {
         await ensureUserExists(this.userModel, userId);
         await validateUserForUpdate(this.userModel, userId, dto);
 
@@ -112,7 +113,10 @@ export class UserService {
             updatedData.password = await bcrypt.hash(dto.password, 10);
         }
 
-        return this.userModel.findByIdAndUpdate(userId, updatedData, { new: true }).exec();
+        return this.userModel
+            .findByIdAndUpdate(userId, updatedData, { new: true })
+            .select("-password")
+            .exec();
     }
 
     async deleteAccount(userId: string) {

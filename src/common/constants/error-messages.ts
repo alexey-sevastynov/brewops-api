@@ -9,6 +9,7 @@ export const errorMessages = {
     invalidPassword: "Invalid password",
     fieldMustBeUnique: "{0} must be unique. Value '{1}' is already used.",
     invalidToken: "Invalid token",
+    invalidInvitationToken: "Invitation token does not match this email.",
     invalidOrExpiredToken: "Invalid or expired token",
     emailNotVerified: "Please verify your email address before signing in.",
     unableToSendVerificationEmail:

@@ -21,6 +21,7 @@ import { CoffeeShopAccessModule } from "../../resources/coffee-shop-access/coffe
 import { JwtStrategy } from "./strategies/jwt.strategy";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { CoffeeShopGuard } from "./guards/coffee-shop.guard";
+import { RolesGuard } from "../../common/auth/guards/roles.guard";
 
 @Module({
     imports: [
@@ -49,6 +50,10 @@ import { CoffeeShopGuard } from "./guards/coffee-shop.guard";
         {
             provide: APP_GUARD,
             useClass: JwtAuthGuard,
+        },
+        {
+            provide: APP_GUARD,
+            useClass: RolesGuard,
         },
         {
             provide: APP_GUARD,

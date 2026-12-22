@@ -14,7 +14,8 @@ import { Roles } from "../../common/auth/decorators/roles.decorator";
 import { authorizedRoles } from "../../common/auth/constants/authorized-roles";
 import { UserService } from "./user.service";
 import { CreateUserDto } from "./dto/create-user-dto";
-import { UpdateUserDto } from "./dto/update-user-dto";
+import { PartialUpdateUserDto, UpdateUserDto } from "./dto/update-user-dto";
+import { UpdateProfileDto } from "./dto/update-profile-dto";
 import { CurrentUser } from "../../common/auth/decorators/current-user.decorator";
 import type { AuthenticatedUser } from "../../common/auth/types/authenticated-user";
 
@@ -31,7 +32,7 @@ export class UserController {
 
     @Patch("me")
     @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
-    updateProfile(@CurrentUser() user: AuthenticatedUser, @Body() dto: Partial<UpdateUserDto>) {
+    updateProfile(@CurrentUser() user: AuthenticatedUser, @Body() dto: UpdateProfileDto) {
         return this.userService.updateProfile(user.mongoId, dto);
     }
 
@@ -56,20 +57,22 @@ export class UserController {
 
     @Roles(...authorizedRoles.adminOnly)
     @Post()
-    @UsePipes(new ValidationPipe())
+    @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     create(@Body() user: CreateUserDto) {
         return this.userService.createUser(user);
     }
 
     @Roles(...authorizedRoles.adminOnly)
     @Put(":id")
+    @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     update(@Param("id") id: string, @Body() user: UpdateUserDto) {
         return this.userService.updateUser(id, user);
     }
 
     @Roles(...authorizedRoles.adminOnly)
     @Patch(":id")
-    partialUpdate(@Param("id") id: string, @Body() user: Partial<UpdateUserDto>) {
+    @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+    partialUpdate(@Param("id") id: string, @Body() user: PartialUpdateUserDto) {
         return this.userService.partialUpdateUser(id, user);
     }
 

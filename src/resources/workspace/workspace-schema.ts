@@ -11,7 +11,7 @@ export class Workspace {
     @Prop({ required: true })
     name!: string;
 
-    @Prop({ required: true, default: workspacePlanKeys.free, enum: workspacePlanKeys })
+    @Prop({ required: true, default: workspacePlanKeys.free, type: String, enum: workspacePlanKeys })
     planKey!: WorkspacePlanKey;
 
     createdAt!: Date;

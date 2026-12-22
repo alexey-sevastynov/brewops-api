@@ -95,7 +95,7 @@ export class WorkspaceMemberService {
     createMember(
         userId: string,
         workspaceId: string,
-        role: WorkspaceRoleKey = workspaceRoleKeys.owner,
+        role: WorkspaceRoleKey = workspaceRoleKeys.custom,
         permissions: string[] = [],
     ) {
         const member = new this.workspaceMemberModel({ userId, workspaceId, role, permissions });
@@ -160,6 +160,10 @@ export class WorkspaceMemberService {
         permissions: string[] = [],
         coffeeShopAccess?: SetShopAccessItem[],
     ) {
+        if (role === workspaceRoleKeys.owner) {
+            throw new ForbiddenException("Cannot assign the OWNER role.");
+        }
+
         const member = await this.workspaceMemberModel.findOne({ _id: memberId, workspaceId }).exec();
         if (!member) {
             throw new NotFoundException(errorMessages.notFound.replace("{0}", WorkspaceMember.name));
@@ -199,6 +203,7 @@ export class WorkspaceMemberService {
     async getInvitations(workspaceId: string) {
         const invitations = await this.invitationModel
             .find({ workspaceId, status: workspaceInvitationStatuses.pending })
+            .select("-token")
             .lean()
             .exec();
 
@@ -229,6 +234,10 @@ export class WorkspaceMemberService {
         permissions: string[],
         coffeeShopAccess?: SetShopAccessItem[],
     ) {
+        if (role === workspaceRoleKeys.owner) {
+            throw new ForbiddenException("Cannot assign the OWNER role.");
+        }
+
         const invitation = await this.invitationModel.findOne({ _id: invitationId, workspaceId }).exec();
 
         if (!invitation) {
@@ -257,6 +266,10 @@ export class WorkspaceMemberService {
         invitedByUserId: string,
         coffeeShopAccess?: SetShopAccessItem[],
     ) {
+        if (role === workspaceRoleKeys.owner) {
+            throw new ForbiddenException("Cannot invite a user with the OWNER role.");
+        }
+
         await this.checkMemberLimit(workspaceId);
 
         const normalizedEmail = email.toLowerCase().trim();

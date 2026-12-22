@@ -10,3 +10,8 @@ export const workspaceManagementRoles: readonly WorkspaceRoleKey[] = [
     workspaceRoleKeys.owner,
     workspaceRoleKeys.admin,
 ];
+
+export const workspaceAssignableRoles: readonly WorkspaceRoleKey[] = [
+    workspaceRoleKeys.admin,
+    workspaceRoleKeys.custom,
+];

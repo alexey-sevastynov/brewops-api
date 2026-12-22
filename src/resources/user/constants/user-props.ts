@@ -6,6 +6,7 @@ export const userProps: Record<keyof User, string> = {
     userName: nameOf<User>("userName"),
     email: nameOf<User>("email"),
     password: nameOf<User>("password"),
+    role: nameOf<User>("role"),
     userStatus: nameOf<User>("userStatus"),
     isVerified: nameOf<User>("isVerified"),
     blockReason: nameOf<User>("blockReason"),

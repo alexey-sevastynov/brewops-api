@@ -8,3 +8,10 @@ export interface AuthResponse {
     userRole?: UserRoleKey;
     workspaceId?: string;
 }
+
+export interface SignUpResponse {
+    userId: string;
+    userName: string;
+    isVerified: boolean;
+    workspaceId?: string;
+}

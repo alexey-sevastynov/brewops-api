@@ -10,12 +10,16 @@ import {
     ValidationPipe,
     ForbiddenException,
 } from "@nestjs/common";
-import { IsEmail, IsEnum, IsArray, IsString, IsOptional, ValidateNested } from "class-validator";
+import { IsEmail, IsArray, IsIn, IsString, IsOptional, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { WorkspaceMemberService } from "./workspace-member.service";
 import { CurrentUser } from "../../common/auth/decorators/current-user.decorator";
 import type { AuthenticatedUser } from "../../common/auth/types/authenticated-user";
-import { type WorkspaceRoleKey, workspaceRoleKeys } from "./enums/workspace-role-key";
+import {
+    type WorkspaceRoleKey,
+    workspaceAssignableRoles,
+    workspaceRoleKeys,
+} from "./enums/workspace-role-key";
 
 export class CoffeeShopAccessItemDto {
     @IsString()
@@ -34,8 +38,8 @@ class InviteUserDto {
     @IsEmail()
     email!: string;
 
-    @IsEnum(workspaceRoleKeys)
-    role!: string;
+    @IsIn(workspaceAssignableRoles)
+    role!: WorkspaceRoleKey;
 
     @IsOptional()
     @IsArray()
@@ -50,8 +54,8 @@ class InviteUserDto {
 }
 
 class UpdateMemberDto {
-    @IsEnum(workspaceRoleKeys)
-    role!: string;
+    @IsIn(workspaceAssignableRoles)
+    role!: WorkspaceRoleKey;
 
     @IsOptional()
     @IsArray()
@@ -70,8 +74,8 @@ class UpdateInvitationDto {
     @IsEmail()
     email?: string;
 
-    @IsEnum(workspaceRoleKeys)
-    role!: string;
+    @IsIn(workspaceAssignableRoles)
+    role!: WorkspaceRoleKey;
 
     @IsOptional()
     @IsArray()
@@ -121,7 +125,7 @@ export class WorkspaceMemberController {
         return this.service.updateMember(
             memberId,
             workspaceId,
-            dto.role as WorkspaceRoleKey,
+            dto.role,
             dto.permissions || [],
             dto.coffeeShopAccess,
         );
@@ -175,7 +179,7 @@ export class WorkspaceMemberController {
         return this.service.inviteUser(
             workspaceId,
             dto.email,
-            dto.role as WorkspaceRoleKey,
+            dto.role,
             dto.permissions || [],
             user.mongoId,
             dto.coffeeShopAccess,
@@ -204,7 +208,7 @@ export class WorkspaceMemberController {
         return this.service.updateInvitation(
             invitationId,
             workspaceId,
-            dto.role as WorkspaceRoleKey,
+            dto.role,
             dto.permissions || [],
             dto.coffeeShopAccess,
         );

@@ -10,6 +10,7 @@ import { envKeys } from "../../../common/enums/infra/env-key";
 import { WithId } from "../../../common/types/with-id";
 import { getRequiredEnv } from "../../../common/utils/infra/env-functions";
 import { User } from "../../user/user-schema";
+import { userRoleKeys } from "../../user/enums/user-role-key";
 import { userStatusKeys } from "../../user/enums/user-status-key";
 import { WorkspaceMember } from "../../workspace-member/workspace-member-schema";
 
@@ -46,6 +47,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             throw new UnauthorizedException(errorMessages.accountBlocked);
         }
 
+        if (!user.isVerified) {
+            throw new UnauthorizedException(errorMessages.emailNotVerified);
+        }
+
         const workspaceMember = await this.workspaceMemberModel.findOne({ userId: user._id }).exec();
 
         return {
@@ -53,6 +58,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             userId: user.userId,
             userName: user.userName,
             isVerified: user.isVerified,
+            userRole: user.role ?? userRoleKeys.user,
             workspaceId: workspaceMember?.workspaceId.toString(),
             workspaceRole: workspaceMember?.role,
         };
