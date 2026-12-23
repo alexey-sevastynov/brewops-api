@@ -6,15 +6,10 @@ import type { CoffeeShopAccessService } from "../coffee-shop-access/coffee-shop-
 import { CoffeeShopService } from "./coffee-shop.service";
 import type { CoffeeShop } from "./coffee-shop-schema";
 
-const encryptionKeyHex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 const workspaceId = "workspace-1";
 const shopId = "coffee-shop-1";
 
 describe("CoffeeShopService", () => {
-    beforeEach(() => {
-        process.env.ENCRYPTION_SECRET = encryptionKeyHex;
-    });
-
     it("does not include the encrypted Kavapp password in the list for user", async () => {
         const find = createFindChain([createShopDocument({ kavappPassword: encrypt("secret") })]);
         const service = createService({ find });

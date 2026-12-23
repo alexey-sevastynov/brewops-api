@@ -4,13 +4,7 @@ import type { Privat24Client } from "../../../../integrations/privat24/clients/p
 import type { CoffeeShopService } from "../../coffee-shop.service";
 import { Privat24IntegrationService } from "./privat24-integration.service";
 
-const encryptionKeyHex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
-
 describe("Privat24IntegrationService", () => {
-    beforeEach(() => {
-        process.env.ENCRYPTION_SECRET = encryptionKeyHex;
-    });
-
     it("returns configured=false when credentials are not stored", async () => {
         const service = createService({ privat24Iban: undefined });
 
