@@ -1,4 +1,4 @@
-import { IsBoolean, IsOptional, IsString, Length } from "class-validator";
+import { IsBoolean, IsOptional, IsString, Length, Matches, MaxLength } from "class-validator";
 
 export class UpdateCoffeeShopDto {
     @IsOptional()
@@ -41,4 +41,21 @@ export class UpdateCoffeeShopDto {
     @IsOptional()
     @IsString()
     kavappPointId?: string;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(512)
+    privat24ClientId?: string;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(2048)
+    privat24Token?: string;
+
+    @IsOptional()
+    @IsString()
+    @Matches(/^$|^(?:\s*UA(?:\s*\d){27}\s*)$/i, {
+        message: "privat24Iban must be a valid Ukrainian IBAN (UA + 27 digits)",
+    })
+    privat24Iban?: string;
 }

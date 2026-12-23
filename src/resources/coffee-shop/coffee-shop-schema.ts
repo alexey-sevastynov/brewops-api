@@ -37,6 +37,15 @@ export class CoffeeShop {
 
     @Prop()
     kavappPointId?: string;
+
+    @Prop({ select: false })
+    privat24ClientId?: string;
+
+    @Prop({ select: false })
+    privat24Token?: string;
+
+    @Prop()
+    privat24Iban?: string;
 }
 
 export const CoffeeShopEntitySchema = SchemaFactory.createForClass(CoffeeShop);

@@ -6,6 +6,7 @@ export const resourceNames = {
     inventoryAudits: "inventoryAudits",
     ownerWithdrawals: "ownerWithdrawals",
     kavapp: "kavapp",
+    privat24: "privat24",
     statistics: "statistics",
     aiAnalysis: "aiAnalysis",
 } as const;

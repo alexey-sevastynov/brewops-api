@@ -24,6 +24,7 @@ export const envKeys = {
     kavappApiUrl: "KAVAPP_API_URL",
     kavappOldApiUrl: "KAVAPP_OLD_API_URL",
     kavappPointId: "KAVAPP_POINT_ID",
+    privat24ApiUrl: "PRIVAT24_API_URL",
     encryptionSecret: "ENCRYPTION_SECRET",
 } as const;
 

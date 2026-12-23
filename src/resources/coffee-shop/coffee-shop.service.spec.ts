@@ -27,31 +27,97 @@ describe("CoffeeShopService", () => {
         expect(shops[0].kavappEmail).toBe("kavapp@example.com");
     });
 
-    it("requests the list projection without the Kavapp password", async () => {
+    it("requests the list projection without any encrypted integration secrets", async () => {
         const find = createFindChain([]);
         const service = createService({ find });
 
         await service.findAllForUser("user-1");
 
         const select = (find.mock.results[0].value as { select: jest.Mock }).select;
-        expect(select).toHaveBeenCalledWith({ kavappPassword: 0 });
+        expect(select).toHaveBeenCalledWith({
+            kavappPassword: 0,
+            privat24ClientId: 0,
+            privat24Token: 0,
+        });
     });
 
-    it("does not return the Kavapp password from findById", async () => {
+    it("does not return encrypted integration secrets from findById", async () => {
         const select = jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(createShopDocument()) });
         const service = createService({ findByIdSelect: select });
 
         const shop = await service.findById(shopId);
 
-        expect(select).toHaveBeenCalledWith({ kavappPassword: 0 });
+        expect(select).toHaveBeenCalledWith({
+            kavappPassword: 0,
+            privat24ClientId: 0,
+            privat24Token: 0,
+        });
         expect(shop).not.toHaveProperty("kavappPassword");
+        expect(shop).not.toHaveProperty("privat24ClientId");
+        expect(shop).not.toHaveProperty("privat24Token");
+    });
+
+    it("encrypts Privat24 clientId and token on free plan and strips them from response", async () => {
+        const findOneAndUpdate = createFindOneAndUpdateMock(
+            createShopDocument({
+                privat24ClientId: encrypt("client-1"),
+                privat24Token: encrypt("token-1"),
+            }),
+        );
+        const find = createFindChain([createShopDocument()]);
+        const service = createService({ find, findOneAndUpdate, planKey: "free" });
+
+        const result = await service.updateCoffeeShop(shopId, workspaceId, {
+            privat24ClientId: "  client-1  ",
+            privat24Token: "  token-1  ",
+            privat24Iban: "UA 21 305299 00000 26007233566001",
+        });
+
+        const update = getUpdateSet(findOneAndUpdate);
+        expect(isEncrypted(update.$set.privat24ClientId as string)).toBe(true);
+        expect(decrypt(update.$set.privat24ClientId as string)).toBe("client-1");
+        expect(isEncrypted(update.$set.privat24Token as string)).toBe(true);
+        expect(decrypt(update.$set.privat24Token as string)).toBe("token-1");
+        expect(update.$set.privat24Iban).toBe("UA213052990000026007233566001");
+        expect(result).not.toHaveProperty("privat24ClientId");
+        expect(result).not.toHaveProperty("privat24Token");
+        expect(result.hasPrivat24Integration).toBe(true);
+    });
+
+    it("reports hasPrivat24Integration=true without exposing secrets in list", async () => {
+        const find = createFindChain([
+            createShopDocument({
+                privat24ClientId: encrypt("client-1"),
+                privat24Token: encrypt("token-1"),
+            }),
+        ]);
+        const service = createService({ find });
+
+        const shops = await service.findAllForUser("user-1");
+
+        expect(shops[0].hasPrivat24Integration).toBe(true);
+        expect(shops[0]).not.toHaveProperty("privat24ClientId");
+        expect(shops[0]).not.toHaveProperty("privat24Token");
+    });
+
+    it("keeps stored Privat24 secrets when update payload omits them", async () => {
+        const findOneAndUpdate = createFindOneAndUpdateMock(createShopDocument());
+        const find = createFindChain([]);
+        const service = createService({ find, findOneAndUpdate });
+
+        await service.updateCoffeeShop(shopId, workspaceId, { name: "Оновлена" });
+
+        const update = getUpdateSet(findOneAndUpdate);
+        expect(update.$set).not.toHaveProperty("privat24ClientId");
+        expect(update.$set).not.toHaveProperty("privat24Token");
+        expect(update.$set).not.toHaveProperty("kavappPassword");
     });
 
     it("keeps the stored password when update payload has no password", async () => {
         const findOneAndUpdate = createFindOneAndUpdateMock(
             createShopDocument({ kavappPassword: encrypt("old-secret") }),
         );
-        const service = createService({ findOneAndUpdate });
+        const service = createService({ find: createFindChain([]), findOneAndUpdate });
 
         const result = await service.updateCoffeeShop(shopId, workspaceId, { name: "Нова назва" });
 
@@ -66,7 +132,7 @@ describe("CoffeeShopService", () => {
         const findOneAndUpdate = createFindOneAndUpdateMock(
             createShopDocument({ kavappPassword: storedCipher }),
         );
-        const service = createService({ findOneAndUpdate });
+        const service = createService({ find: createFindChain([]), findOneAndUpdate });
 
         await service.updateCoffeeShop(shopId, workspaceId, { kavappPassword: storedCipher });
 
@@ -76,7 +142,7 @@ describe("CoffeeShopService", () => {
 
     it("encrypts a new plain-text password once", async () => {
         const findOneAndUpdate = createFindOneAndUpdateMock(createShopDocument());
-        const service = createService({ findOneAndUpdate });
+        const service = createService({ find: createFindChain([]), findOneAndUpdate });
 
         await service.updateCoffeeShop(shopId, workspaceId, { kavappPassword: "  new-secret  " });
 
@@ -89,7 +155,7 @@ describe("CoffeeShopService", () => {
 
     it("does not encrypt empty password on update", async () => {
         const findOneAndUpdate = createFindOneAndUpdateMock(createShopDocument());
-        const service = createService({ findOneAndUpdate });
+        const service = createService({ find: createFindChain([]), findOneAndUpdate });
 
         await service.updateCoffeeShop(shopId, workspaceId, { kavappPassword: "   " });
 
@@ -128,8 +194,11 @@ function createShopDocument(overrides: Partial<CoffeeShop> = {}) {
 }
 
 function createFindChain(shops: Array<Record<string, unknown>>) {
-    const select = jest.fn().mockImplementation((projection?: Record<string, number>) => {
-        const excluded = Object.keys(projection ?? {}).filter((key) => projection?.[key] === 0);
+    const select = jest.fn().mockImplementation((projection?: Record<string, number> | string) => {
+        const excluded =
+            typeof projection === "object" && projection
+                ? Object.keys(projection).filter((key) => projection[key] === 0)
+                : [];
 
         return {
             lean: jest.fn().mockReturnValue({
@@ -152,6 +221,7 @@ function createService(options: {
     find?: jest.Mock;
     findByIdSelect?: jest.Mock;
     findOneAndUpdate?: jest.Mock;
+    planKey?: string;
 }) {
     const coffeeShopModel = {
         find: options.find ?? jest.fn(),
@@ -159,7 +229,7 @@ function createService(options: {
         findOneAndUpdate: options.findOneAndUpdate ?? jest.fn(),
     } as unknown as Model<CoffeeShop>;
     const workspaceService = {
-        findById: jest.fn().mockResolvedValue({ _id: workspaceId, planKey: "pro" }),
+        findById: jest.fn().mockResolvedValue({ _id: workspaceId, planKey: options.planKey ?? "pro" }),
         findByIds: jest.fn().mockResolvedValue([{ _id: workspaceId, name: "WS" }]),
     } as unknown as WorkspaceService;
     const workspaceMemberService = {

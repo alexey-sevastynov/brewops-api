@@ -19,6 +19,7 @@ import { TelegramModule } from "./infra/telegram/telegram.module";
 import { KavappInventoryModule } from "./resources/coffee-shop/kavapp-inventory/kavapp-inventory.module";
 import { KavappPrimeCostModule } from "./resources/coffee-shop/kavapp-prime-cost/kavapp-prime-cost.module";
 import { KavappSalesModule } from "./resources/coffee-shop/kavapp-sales/kavapp-sales.module";
+import { Privat24ResourceModule } from "./resources/coffee-shop/privat24/privat24-resource.module";
 import { WorkspaceModule } from "./resources/workspace/workspace.module";
 import { WorkspaceMemberModule } from "./resources/workspace-member/workspace-member.module";
 import { CoffeeShopModule } from "./resources/coffee-shop/coffee-shop.module";
@@ -47,6 +48,7 @@ import { ThrottlerConfigModule } from "./common/security/throttler-config.module
         KavappInventoryModule,
         KavappPrimeCostModule,
         KavappSalesModule,
+        Privat24ResourceModule,
         WorkspaceModule,
         WorkspaceMemberModule,
         CoffeeShopModule,

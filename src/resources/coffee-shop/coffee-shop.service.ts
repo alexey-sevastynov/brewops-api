@@ -25,6 +25,7 @@ import {
     calculateMonthlyExpenseApportioned,
 } from "./statistics/utils/profit-adjustments";
 import { CoffeeShop } from "./coffee-shop-schema";
+import { normalizeOptionalIban } from "../../integrations/privat24/utils/privat24-date.utils";
 import {
     calculateWorkingDaysCount,
     type CoffeeShopStats,
@@ -67,10 +68,14 @@ interface ShopInventoryAuditRecord {
 }
 
 /**
- * The encrypted Kavapp password is a server-side secret: it is never returned
- * to clients. Clients only send a new plain-text password when it changes.
+ * Encrypted integration secrets are server-side only: they are never returned
+ * to clients. Clients only send a new plain-text value when changing them.
  */
-const coffeeShopPublicProjection = { kavappPassword: 0 };
+const coffeeShopPublicProjection = {
+    kavappPassword: 0,
+    privat24ClientId: 0,
+    privat24Token: 0,
+};
 
 @Injectable()
 export class CoffeeShopService {
@@ -130,10 +135,12 @@ export class CoffeeShopService {
             .exec();
 
         const uniqueWorkspaceIds = [...new Set(shops.map((s) => String(s.workspaceId)))];
-        const [workspaces, owners, statsByShopId] = await Promise.all([
+        const shopIds = shops.map((s) => s._id);
+        const [workspaces, owners, statsByShopId, privat24ConfiguredIds] = await Promise.all([
             this.workspaceService.findByIds(uniqueWorkspaceIds),
             this.workspaceMemberService.findOwnersByWorkspaceIds(uniqueWorkspaceIds),
             this.buildCoffeeShopStatsMap(shops),
+            this.findPrivat24ConfiguredShopIds(shopIds),
         ]);
 
         return shops.map((shop) => {
@@ -188,6 +195,7 @@ export class CoffeeShopService {
             return {
                 ...shop,
                 isActive,
+                hasPrivat24Integration: privat24ConfiguredIds.has(String(shop._id)),
                 stats,
                 workspace: {
                     _id: String(shop.workspaceId),
@@ -257,10 +265,15 @@ export class CoffeeShopService {
 
         const parsedStartDate = parseOptionalDateInput(dto.workStartDate);
         const parsedEndDate = parseOptionalDateInput(dto.workEndDate);
+        const normalizedIban = normalizeOptionalIban(dto.privat24Iban);
+        const encryptedKavappPassword = this.encryptNewSecret(dto.kavappPassword);
+        const encryptedPrivat24ClientId = this.encryptNewSecret(dto.privat24ClientId);
+        const encryptedPrivat24Token = this.encryptNewSecret(dto.privat24Token);
 
         const data = {
             ...dto,
             workspaceId,
+            privat24Iban: normalizedIban,
             workStartDate: parsedStartDate instanceof Date ? parsedStartDate : undefined,
             workEndDate: parsedEndDate instanceof Date ? parsedEndDate : undefined,
             isActive: resolveCoffeeShopIsActive(
@@ -271,14 +284,18 @@ export class CoffeeShopService {
 
         const shop = new this.coffeeShopModel({
             ...data,
-            kavappPassword: this.encryptNewPassword(dto.kavappPassword),
+            kavappPassword: encryptedKavappPassword,
+            privat24ClientId: encryptedPrivat24ClientId,
+            privat24Token: encryptedPrivat24Token,
         });
 
         const saved = await shop.save();
-        const result = saved.toObject();
-        delete result.kavappPassword;
+        const result = this.stripSecrets(saved.toObject());
 
-        return result;
+        return {
+            ...result,
+            hasPrivat24Integration: Boolean(encryptedPrivat24ClientId && encryptedPrivat24Token),
+        };
     }
 
     async updateCoffeeShop(id: string, workspaceId: string, dto: UpdateCoffeeShopDto) {
@@ -309,10 +326,37 @@ export class CoffeeShopService {
 
         if (!updated) throw new NotFoundException(errorMessages.notFound.replace("{0}", CoffeeShop.name));
 
-        const result = updated.toObject();
-        delete result.kavappPassword;
+        const result = this.stripSecrets(updated.toObject());
+        const privat24ConfiguredIds = await this.findPrivat24ConfiguredShopIds([updated._id]);
 
-        return result;
+        return {
+            ...result,
+            hasPrivat24Integration: privat24ConfiguredIds.has(String(updated._id)),
+        };
+    }
+
+    async clearPrivat24Credentials(id: string, workspaceId: string) {
+        const updated = await this.coffeeShopModel
+            .findOneAndUpdate(
+                { _id: id, workspaceId },
+                {
+                    $unset: {
+                        privat24ClientId: "",
+                        privat24Token: "",
+                        privat24Iban: "",
+                    },
+                },
+                { new: true },
+            )
+            .select(coffeeShopPublicProjection)
+            .exec();
+
+        if (!updated) throw new NotFoundException(errorMessages.notFound.replace("{0}", CoffeeShop.name));
+
+        return {
+            success: true,
+            hasPrivat24Integration: false,
+        };
     }
 
     async deleteCoffeeShop(id: string) {
@@ -335,15 +379,45 @@ export class CoffeeShopService {
     }
 
     private buildCoffeeShopUpdateQuery(dto: UpdateCoffeeShopDto) {
-        const { workStartDate, workEndDate, ...restDto } = dto;
+        const {
+            workStartDate,
+            workEndDate,
+            kavappPassword,
+            privat24ClientId,
+            privat24Token,
+            privat24Iban,
+            ...restDto
+        } = dto;
         const parsedStartDate = parseOptionalDateInput(workStartDate);
         const parsedEndDate = parseOptionalDateInput(workEndDate);
 
-        const setFields: Record<string, unknown> = {
-            ...restDto,
-            kavappPassword: this.encryptNewPassword(dto.kavappPassword),
-        };
+        const setFields: Record<string, unknown> = { ...restDto };
         const unsetFields: Record<string, ""> = {};
+
+        const encryptedKavappPassword = this.encryptNewSecret(kavappPassword);
+        if (encryptedKavappPassword) {
+            setFields.kavappPassword = encryptedKavappPassword;
+        }
+
+        const encryptedPrivat24ClientId = this.encryptNewSecret(privat24ClientId);
+        if (encryptedPrivat24ClientId) {
+            setFields.privat24ClientId = encryptedPrivat24ClientId;
+        }
+
+        const encryptedPrivat24Token = this.encryptNewSecret(privat24Token);
+        if (encryptedPrivat24Token) {
+            setFields.privat24Token = encryptedPrivat24Token;
+        }
+
+        if (privat24Iban !== undefined) {
+            const normalizedIban = normalizeOptionalIban(privat24Iban);
+
+            if (normalizedIban) {
+                setFields.privat24Iban = normalizedIban;
+            } else {
+                unsetFields.privat24Iban = "";
+            }
+        }
 
         if (parsedStartDate === null) {
             unsetFields.workStartDate = "";
@@ -372,20 +446,51 @@ export class CoffeeShopService {
     }
 
     /**
-     * Returns the ciphertext for a newly submitted Kavapp password, or `undefined`
+     * Returns the ciphertext for a newly submitted secret, or `undefined`
      * when nothing should be written. An empty value or a value that is already
      * in our encrypted format (e.g. a stored ciphertext echoed back by an old
-     * client) must never be re-encrypted — otherwise the saved password turns
-     * into garbage and Kavapp authorization breaks.
+     * client) must never be re-encrypted — otherwise the saved secret turns
+     * into garbage and external authorization breaks.
      */
-    private encryptNewPassword(password?: string) {
-        const trimmed = password?.trim();
+    private encryptNewSecret(secret?: string) {
+        const trimmed = secret?.trim();
 
         if (!trimmed || isEncrypted(trimmed)) {
             return undefined;
         }
 
         return encrypt(trimmed);
+    }
+
+    private stripSecrets<T extends Partial<CoffeeShop>>(shop: T): T {
+        const copy = { ...shop };
+        delete copy.kavappPassword;
+        delete copy.privat24ClientId;
+        delete copy.privat24Token;
+
+        return copy;
+    }
+
+    /**
+     * Queries only `_id` of shops that have both encrypted Privat24 secrets
+     * populated, so secret ciphertexts are never loaded during list/update reads.
+     */
+    private async findPrivat24ConfiguredShopIds(shopIds: mongoose.Types.ObjectId[]): Promise<Set<string>> {
+        if (!shopIds.length) {
+            return new Set();
+        }
+
+        const configured = await this.coffeeShopModel
+            .find({
+                _id: { $in: shopIds },
+                privat24ClientId: { $type: "string", $ne: "" },
+                privat24Token: { $type: "string", $ne: "" },
+            })
+            .select("_id")
+            .lean<Array<{ _id: mongoose.Types.ObjectId }>>()
+            .exec();
+
+        return new Set(configured.map((item) => String(item._id)));
     }
 
     private async buildCoffeeShopStatsMap(
