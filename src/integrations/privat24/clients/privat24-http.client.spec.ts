@@ -24,8 +24,10 @@ describe("Privat24HttpClient", () => {
             expect.objectContaining({
                 params: { startDate: "01-12-2026" },
                 headers: expect.objectContaining({
-                    id: credentials.id,
-                    token: credentials.token,
+                    Accept: "application/json",
+                    "Content-Type": "application/json;charset=utf8",
+                    "User-Agent": "BrewOps/1.0",
+                    token: "secret-api-token",
                 }) as Record<string, string>,
             }),
         );

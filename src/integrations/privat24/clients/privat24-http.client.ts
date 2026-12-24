@@ -35,7 +35,7 @@ export class Privat24HttpClient {
                     headers: {
                         Accept: contentTypes.json,
                         "Content-Type": `${contentTypes.json};charset=utf8`,
-                        [privat24Defaults.headerId]: credentials.id,
+                        "User-Agent": privat24Defaults.userAgent,
                         [privat24Defaults.headerToken]: credentials.token,
                     },
                 }),

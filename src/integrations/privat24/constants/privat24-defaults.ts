@@ -4,6 +4,6 @@ export const privat24Defaults = {
     maxPages: 20,
     maxDateRangeDays: 366,
     defaultRangeDays: 30,
-    headerId: "id",
+    userAgent: "BrewOps/1.0",
     headerToken: "token",
 } as const;
