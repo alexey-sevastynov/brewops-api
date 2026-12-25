@@ -33,21 +33,11 @@ export const formatDailyReportMessage =
             }
         }
 
-        return sanitizeTelegramMarkdown(buildDailyReportTemplate(dailyReport, salesAnalytics));
+        return buildDailyReportTemplate(dailyReport, salesAnalytics);
     };
 
-function sanitizeTelegramMarkdown(text: string): string {
-    let sanitized = text.replace(/\*\*(.*?)\*\*/g, "*$1*");
-    sanitized = sanitized.replace(/\\([_*[\]()~`>#+\-=|{}.!])/g, "$1");
-
-    const boldCount = (sanitized.match(/\*/g) || []).length;
-
-    if (boldCount % 2 !== 0) {
-        const lastIndex = sanitized.lastIndexOf("*");
-        sanitized = sanitized.slice(0, lastIndex) + sanitized.slice(lastIndex + 1);
-    }
-
-    return sanitized;
+function escapeTelegramMarkdown(value: string): string {
+    return value.replace(/\\/g, "\\\\").replace(/([_*`[])/g, "\\$1");
 }
 
 function buildReportHeaderSection(data: DailyReport, sales?: KavappDailySalesAnalytics): string {
@@ -57,15 +47,15 @@ function buildReportHeaderSection(data: DailyReport, sales?: KavappDailySalesAna
         `*ЩОДЕННИЙ АНАЛІТИЧНИЙ ЗВІТ*`,
         ``,
         `*Дата:* ${formatDateToLongWithWeekDay(data.date)}`,
-        `*Працівник зміни:* ${data.employee.name}`,
+        `*Працівник зміни:* ${escapeTelegramMarkdown(data.employee.name)}`,
     ];
 
     if (shift?.startTime) {
-        lines.push(`*Початок зміни:* ${shift.startTime}`);
+        lines.push(`*Початок зміни:* ${escapeTelegramMarkdown(shift.startTime)}`);
     }
 
     if (shift?.endTime) {
-        lines.push(`*Кінець зміни:* ${shift.endTime}`);
+        lines.push(`*Кінець зміни:* ${escapeTelegramMarkdown(shift.endTime)}`);
     }
 
     return lines.join("\n");
@@ -152,7 +142,7 @@ function buildOperationalSection(sales: KavappDailySalesAnalytics): string {
 
     if (sales.products.categories?.length) {
         const categories = sales.products.categories
-            .map((category) => `${category.name} — ${category.count}`)
+            .map((category) => `${escapeTelegramMarkdown(category.name)} — ${category.count}`)
             .join(", ");
 
         lines.push(`\n*Продажі за категоріями:*\n${categories}.`);
@@ -180,7 +170,7 @@ function buildSalesActivitySection(sales: KavappDailySalesAnalytics): string {
     const slowHours = getActivityHours(sales.hourly.slowestHours, sales.hourly.slowestHour);
 
     if (peakHours.length > 0) {
-        const hours = peakHours.map((hour) => hour.hour).join(", ");
+        const hours = peakHours.map((hour) => escapeTelegramMarkdown(hour.hour)).join(", ");
 
         lines.push(
             `• Найактивніший період: *${hours} — ${formatUah(peakHours[0].revenue)} / ${peakHours[0].checks} чеків*`,
@@ -188,7 +178,7 @@ function buildSalesActivitySection(sales: KavappDailySalesAnalytics): string {
     }
 
     if (slowHours.length > 0) {
-        const hours = slowHours.map((hour) => hour.hour).join(", ");
+        const hours = slowHours.map((hour) => escapeTelegramMarkdown(hour.hour)).join(", ");
 
         lines.push(
             `• Найменш активний період: *${hours} — ${formatUah(slowHours[0].revenue)} / ${slowHours[0].checks} чеків*`,
@@ -204,16 +194,16 @@ function buildDiscountsSection(data: DailyReport, sales: KavappDailySalesAnalyti
     const morningPromo = sales.discounts.morningPromo;
 
     if (morningPromo && (morningPromo.checksCount > 0 || morningPromo.revenue > 0)) {
-        const promoTitle = morningPromo.name || "Ранкова акція";
+        const promoTitle = escapeTelegramMarkdown(morningPromo.name || "Ранкова акція");
         const percentPart = morningPromo.percent ? ` ${morningPromo.percent}%` : "";
         lines.push(
-            `• ${promoTitle} (${morningPromo.timeRange}${percentPart}): *${morningPromo.checksCount} чеки / ${formatUah(morningPromo.revenue)} виручки / ${formatUah(morningPromo.discountGiven)} знижки*`,
+            `• ${promoTitle} (${escapeTelegramMarkdown(morningPromo.timeRange)}${percentPart}): *${morningPromo.checksCount} чеки / ${formatUah(morningPromo.revenue)} виручки / ${formatUah(morningPromo.discountGiven)} знижки*`,
         );
     }
 
     if (sales.discounts.byDiscountId?.length) {
         for (const discount of sales.discounts.byDiscountId) {
-            const label = discount.name || `Дисконт №${discount.id}`;
+            const label = escapeTelegramMarkdown(discount.name || `Дисконт №${discount.id}`);
             lines.push(
                 `• ${label}: *${discount.checksCount} чеків / ${formatUah(discount.discountAmount)} знижки*`,
             );
@@ -256,7 +246,7 @@ function buildSoldProductsSection(sales: KavappDailySalesAnalytics, maxChars = 2
         let currentLength = 0;
 
         for (const product of multipleItems) {
-            const line = `• ${product.name} — *${product.count} шт.*`;
+            const line = `• ${escapeTelegramMarkdown(product.name)} — *${product.count} шт.*`;
 
             if (currentLength + line.length + 150 > maxChars) {
                 const remaining = multipleItems.length - lines.length;
@@ -276,7 +266,7 @@ function buildSoldProductsSection(sales: KavappDailySalesAnalytics, maxChars = 2
     }
 
     if (singleItems.length > 0) {
-        const names = singleItems.map((product) => product.name).join(", ");
+        const names = singleItems.map((product) => escapeTelegramMarkdown(product.name)).join(", ");
 
         parts.push(`*По 1 шт.:*\n${names}.`);
     }
