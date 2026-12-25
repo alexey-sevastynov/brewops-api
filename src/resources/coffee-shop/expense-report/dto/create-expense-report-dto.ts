@@ -27,6 +27,10 @@ export class CreateExpenseReportDto {
     note?: string;
 
     @IsOptional()
+    @IsString()
+    description?: string;
+
+    @IsOptional()
     @ValidateIf((o: CreateExpenseReportDto) => !!o.receiptUrl)
     @IsUrl({ require_tld: false })
     receiptUrl?: string;
